@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Soccer Kick - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #1e3c72 0%, #2a5298 100%); overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; color: #fff; z-index: 100; text-shadow: 0 2px 10px rgba(0,0,0,0.5); font-size: 18px; }
+        .score-box { background: rgba(0,0,0,0.7); padding: 15px 25px; border-radius: 10px; margin: 10px; display: inline-block; font-weight: bold; min-width: 180px; }
+        .score { color: #4ecdc4; font-size: 26px; }
+
+        /* Campo de futebol */
+        #soccer-field { position: relative; width: 100%; height: 75vh; margin-top: 50px; background: linear-gradient(180deg, #2ecc71 0%, #27ae60 30%, #229954 70%, #1e8449 100%); overflow: hidden; }
+
+        /* Linhas do campo */
+        .field-lines { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+        .center-circle { position: absolute; width: 200px; height: 200px; border: 8px solid white; border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .penalty-area { position: absolute; width: 180px; height: 240px; background: rgba(255,255,255,0.3); border-radius: 0 0 10px 10px; top: 45%; left: 50%; transform: translate(-50%, -50%); }
+        .goal-line { position: absolute; width: 220px; height: 6px; background: white; border-radius: 3px; bottom: 0; animation: lineFloat 3s ease-in-out infinite; }
+        @keyframes lineFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+
+        /* Portas */
+        .goal-post-left, .goal-post-right { position: absolute; width: 14px; height: 80%; background: linear-gradient(90deg, #c0392b, #e74c3c, #c0392b); border-radius: 5px; left: 2%; top: 10%; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); }
+        .goal-net { position: absolute; width: 24px; height: 80%; background: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255,255,255,0.4) 5px, rgba(255,255,255,0.4) 10px); left: 0; top: 0; border-radius: 5px; }
+        .goal-post-left { left: auto; right: 2%; }
+
+        /* Bola */
+        #soccer-ball { position: absolute; width: 46px; height: 46px; background: radial-gradient(circle at 30% 30%, #fff, #f0f0f0); border-radius: 50%; box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 0 10px rgba(0,0,0,0.1); transform-style: preserve-3d; transition: all 0.1s ease; }
+        .ball-pattern { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle, transparent 25%, #000 26%, transparent 27%); opacity: 0.3; }
+
+        /* Sombra da bola */
+        .ball-shadow { position: absolute; width: 50px; height: 12px; background: radial-gradient(ellipse, rgba(51,51,51,0.7), transparent); border-radius: 50%; top: calc(100% + 30px); left: 50%; transform: translateX(-50%); pointer-events: none; transition: all 0.1s ease; }
+
+        /* Jogadores */
+        .player { position: absolute; width: 40px; height: 60px; border-radius: 15px 15px 0 0; cursor: pointer; transition: transform 0.1s ease, opacity 0.2s; }
+        .player-gk { background: linear-gradient(180deg, #9b59b6, #8e44ad); border: 3px solid #fff; }
+        .player-fc { background: linear-gradient(180deg, #3498db, #2980b9); border: 3px solid #fff; }
+
+        /* Animação de chute */
+        .kicking { transform: rotate(-30deg) scale(1.1); box-shadow: 0 0 40px rgba(78,205,196,0.8); }
+
+        /* Efeitos visuais */
+        .goal-effect { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: radial-gradient(circle at center, rgba(78,205,196,0.3), transparent 60%); z-index: 150; pointer-events: none; animation: goalAnim 1.5s ease-out forwards; opacity: 0; }
+        @keyframes goalAnim { 0% { opacity: 0; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
+        .celebration-particle { position: fixed; width: 12px; height: 12px; border-radius: 50%; animation: celebrateParticle 1s ease-out forwards; pointer-events: none; z-index: 150; }
+        @keyframes celebrateParticle { 0% { opacity: 1; transform: scale(1) translateY(0); } 100% { opacity: 0; transform: scale(0) translateY(-100px); } }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen, #levelComplete { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #4ecdc4; text-shadow: 0 0 50px rgba(78,205,196,0.8); margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #4ecdc4, #44a3aa); color: white; box-shadow: 0 10px 40px rgba(78,205,196,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(78,205,196,0.8); }
+
+        /* Power-ups */
+        .powerup-indicator { position: fixed; bottom: 20px; left: 20px; background: rgba(0,0,0,0.8); padding: 15px 25px; border-radius: 10px; color: #fff; font-weight: bold; display: none; }
+        .powerup-indicator.active { display: inline-block; animation: powerupPulse 1s ease-in-out infinite; }
+        @keyframes powerupPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        .star-rating { display: none; color: #ffd93d; font-size: 48px; margin-top: 20px; }
+        .star-rating.three-stars { display: block; animation: starGlow 1s ease-out; }
+        @keyframes starGlow { 0% { text-shadow: 0 0 10px #ffd93d; } 50% { text-shadow: 0 0 30px #ffd93d, 0 0 50px #ff6b35; } 100% { text-shadow: 0 0 20px #ffd93d; } }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score-box">⚽ Gols: <span class="score" id="goalsDisplay">0</span></span>
+        <span class="score-box">🥅 Chutes à Vazia: <span id="missesDisplay" style="color: #ff6b6b;">0</span></span>
+    </div>
+
+    <div id="soccer-field">
+        <div class="field-lines">
+            <div class="center-circle"></div>
+            <div class="penalty-area"></div>
+            <div class="goal-line"></div>
+        </div>
+        <div class="goal-post-left"><div class="goal-net"></div></div>
+        <div class="goal-post-right"><div class="goal-net"></div></div>
+
+        <!-- Porteiros -->
+        <div class="player player-gk" id="gk" style="left: 2%; top: 15%;" onclick="saveGoalkeeper()"></div>
+        <div class="player player-fc" id="fc" style="left: 98%; top: 30%;" onclick="kickToOpponent()"></div>
+
+        <!-- Bola -->
+        <div id="soccer-ball">
+            <div class="ball-pattern"></div>
+        </div>
+        <div class="ball-shadow" id="ballShadow"></div>
+    </div>
+
+    <div class="powerup-indicator" id="powerupIndicator"></div>
+
+    <div id="startScreen">
+        <h1>⚽ SOCCER KICK</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Clique no porteiro para guardar! Clique no jogador adversário para chutar!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 style="font-size: 48px; color: #ff6b35;">💀 GAME OVER</h1>
+        <p style="color: #fff; font-size: 24px;">Gols Totais: <span id="finalGoals" style="color: #4ecdc4;"></span></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <div id="levelComplete" style="display: none;">
+        <h1 style="font-size: 48px; color: #ffd93d;">⭐⭐⭐ COMPLETE!</h1>
+        <p style="color: #fff; font-size: 24px;">Você foi perfeito no gol!</p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let goals = 0;
+        let saves = 0;
+        let isKicking = false;
+
+        const GOAL_POSITION_LEFT = { x: 2, y: 10 };
+        const GOAL_POSITION_RIGHT = { x: 98, y: 30 };
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('levelComplete').style.display = 'none';
+
+            goals = 0;
+            saves = 0;
+            resetPositions();
+            updateScore();
+
+            gameRunning = true;
+        }
+
+        function resetPositions() {
+            const ball = document.getElementById('soccer-ball');
+            const shadow = document.getElementById('ballShadow');
+
+            // Bola no meio do campo
+            ball.style.left = '50%';
+            ball.style.top = '75%';
+            shadow.style.left = '50%';
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('levelComplete').style.display = 'none';
+            startGame();
+        }
+
+        // ============================================
+        // KICKING SYSTEM
+        // ============================================
+
+        function kickToOpponent() {
+            if (isKicking) return;
+
+            isKicking = true;
+
+            const ball = document.getElementById('soccer-ball');
+            ball.classList.add('kicking');
+
+            setTimeout(() => {
+                ball.classList.remove('kicking');
+
+                // Determina onde a bola vai parar
+                const targetX = Math.random() < 0.3 ? GOAL_POSITION_LEFT.x : GOAL_POSITION_RIGHT.x;
+                const targetY = GOAL_POSITION_RIGHT.y;
+                let currentX = parseFloat(ball.style.left);
+                let currentY = parseFloat(ball.style.top);
+
+                function animateKick() {
+                    const dx = targetX - currentX;
+                    const dy = targetY - currentY;
+                    const distance = Math.sqrt(dx * dx + dy * dy) / 10;
+
+                    if (distance > 0.05) {
+                        currentX += dx * 0.2;
+                        currentY += dy * 0.2;
+
+                        ball.style.left = currentX + '%';
+                        ball.style.top = currentY + '%';
+                        updateBallShadow();
+
+                        requestAnimationFrame(animateKick);
+                    } else {
+                        checkResult(targetX, targetY);
+                    }
+                }
+
+                animateKick();
+            }, 100);
+        }
+
+        function saveGoalkeeper() {
+            if (isKicking) return;
+
+            isKicking = true;
+
+            const ball = document.getElementById('soccer-ball');
+            const shadow = document.getElementById('ballShadow');
+
+            // Guarda o gol!
+            saveEffect();
+
+            setTimeout(() => {
+                resetPositions();
+                isKicking = false;
+            }, 1000);
+        }
+
+        function updateBallShadow() {
+            const ball = document.getElementById('soccer-ball');
+            const shadow = document.getElementById('ballShadow');
+            shadow.style.left = (parseFloat(ball.style.left) - 25) + 'px';
+            shadow.style.top = (parseFloat(ball.style.top) + 30) + 'px';
+        }
+
+        function checkResult(targetX, targetY) {
+            const ballRect = document.getElementById('soccer-ball').getBoundingClientRect();
+            const goalLeft = document.querySelector('.goal-net:last-child').getBoundingClientRect();
+            const goalRight = document.querySelector('.goal-net:first-child').getBoundingClientRect();
+            const fieldRect = document.getElementById('soccer-field').getBoundingClientRect();
+
+            // Verifica se a bola entrou no gol (aproximadamente 80% da área da rede)
+            const goalWidth = goalLeft.width;
+            const goalHeight = goalLeft.height;
+
+            if (targetX === GOAL_POSITION_LEFT.x) {
+                // Verifica se acertou o gol esquerdo
+                const relativeX = ballRect.left - goalLeft.left;
+                const relativeY = ballRect.top - goalLeft.top;
+
+                if (relativeX < goalWidth * 0.8 && relativeX > -goalWidth * 0.2 &&
+                    relativeY < goalHeight * 0.9) {
+                    scoreGoal();
+                } else {
+                    missShot();
+                }
+            } else {
+                // Gol direito
+                const relativeX = ballRect.left - goalRight.left;
+                const relativeY = ballRect.top - goalRight.top;
+
+                if (relativeX < goalWidth * 0.8 && relativeX > -goalWidth * 0.2 &&
+                    relativeY < goalHeight * 0.9) {
+                    scoreGoal();
+                } else {
+                    missShot();
+                }
+            }
+        }
+
+        function scoreGoal() {
+            goals++;
+            updateScore();
+
+            // Efeitos visuais
+            createGoalEffect();
+            createCelebrationParticles();
+            playGoalSound();
+
+            // Verifica perfeição
+            if (saves > 0 && goals === saves) {
+                setTimeout(levelComplete, 1500);
+            }
+        }
+
+        function missShot() {
+            isKicking = false;
+
+            const ball = document.getElementById('soccer-ball');
+            const shadow = document.getElementById('ballShadow');
+
+            // Bola para fora do campo e volta pro meio
+            ball.style.left = '60%';
+            ball.style.top = '85%';
+
+            setTimeout(() => {
+                resetPositions();
+                isKicking = false;
+            }, 1000);
+        }
+
+        function saveGoalkeeper() {
+            if (isKicking) return;
+
+            saves++;
+            updateScore();
+            createSaveEffect();
+
+            // Verifica perfeição
+            if (goals === saves && goals > 5) {
+                setTimeout(levelComplete, 1000);
+            }
+        }
+
+        // ============================================
+        // EFEITOS VISUAIS
+        // ============================================
+
+        function createGoalEffect() {
+            const goal = document.createElement('div');
+            goal.className = 'goal-effect';
+            document.body.appendChild(goal);
+
+            setTimeout(() => goal.remove(), 1500);
+        }
+
+        function createSaveEffect() {
+            const save = document.createElement('div');
+            save.textContent = '⚔️ SAVE!';
+            save.style.position = 'fixed';
+            save.style.left = '50%';
+            save.style.top = '50%';
+            save.style.transform = 'translate(-50%, -50%) scale(0)';
+            save.style.fontSize = '72px';
+            save.style.color = '#4ecdc4';
+            save.style.textShadow = '0 0 30px rgba(78,205,196,0.8)';
+            save.style.zIndex = '150';
+            save.style.pointerEvents = 'none';
+            save.style.animation = 'goalAnim 1s ease-out forwards';
+
+            document.body.appendChild(save);
+
+            setTimeout(() => save.remove(), 1000);
+        }
+
+        function createCelebrationParticles() {
+            const ballRect = document.getElementById('soccer-ball').getBoundingClientRect();
+
+            for (let i = 0; i < 20; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'celebration-particle';
+                particle.style.left = (ballRect.left + Math.random() * ballRect.width - 10) + 'px';
+                particle.style.top = (ballRect.top + Math.random() * ballRect.height - 10) + 'px';
+                particle.style.background = `hsl(${Math.random() * 360}, 100%, 50%)`;
+
+                document.body.appendChild(particle);
+
+                setTimeout(() => particle.remove(), 1000);
+            }
+        }
+
+        // ============================================
+        // SOUNDS
+        // ============================================
+
+        function playGoalSound() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+
+                const ctx = new AudioContext();
+
+                // Som de gol
+                [261.63, 329.63, 392.00, 523.25].forEach((freq, i) => {
+                    setTimeout(() => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5 - i * 0.2);
+
+                        osc.start();
+                        osc.stop(ctx.currentTime + 1.5 - i * 0.2);
+                    }, i * 100);
+                });
+            } catch(e) {}
+        }
+
+        // ============================================
+        // GAME STATES
+        // ============================================
+
+        function updateScore() {
+            document.getElementById('goalsDisplay').textContent = goals;
+            document.getElementById('missesDisplay').textContent = saves;
+        }
+
+        function levelComplete() {
+            gameRunning = false;
+            const stars = document.querySelector('.star-rating');
+            stars.classList.add('three-stars');
+            setTimeout(() => {
+                document.getElementById('levelComplete').style.display = 'flex';
+            }, 500);
+        }
+
+        // ============================================
+        // GAME OVER
+        // ============================================
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalGoals').textContent = goals;
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>

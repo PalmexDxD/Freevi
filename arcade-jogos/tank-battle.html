@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Tank Battle - Jogo de Tanques</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; min-height: 100vh; background: linear-gradient(135deg, #1a1a3e 0%, #2d4a1a 100%); display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .game-container { text-align: center; max-width: 600px; width: 100%; }
+        h1 { font-size: 2.5em; color: #00ff88; text-shadow: 0 0 20px rgba(0,255,136,0.5); margin-bottom: 10px; }
+        .health-bar { width: 100%; height: 25px; background: #333; border-radius: 15px; overflow: hidden; margin-bottom: 10px; box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); }
+        .health-fill { height: 100%; background: linear-gradient(90deg, #ff6b6b, #ee5a24); transition: width 0.3s ease; box-shadow: 0 0 10px rgba(255,107,107,0.5); }
+        canvas { border-radius: 15px; box-shadow: 0 10px 40px rgba(0,255,136,0.3); cursor: crosshair; margin-bottom: 15px; }
+        .info { color: #fff; font-size: 1.2em; margin-bottom: 10px; }
+        .instructions { color: #aaa; font-size: 0.9em; margin-top: 15px; }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🚜 Tank Battle 🎮</h1>
+        <div class="health-bar"><div class="health-fill" id="health"></div></div>
+        <div class="info">Pontuação: <strong id="score">0</strong></div>
+        <canvas id="gameCanvas" width="540" height="540"></canvas>
+        <div class="instructions">Use WASD/Setas para mover | Espaço para atirar 🎯</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const CELL_SIZE = 30;
+        const GRID_SIZE = 18;
+
+        // Jogador
+        let player = { x: 9, y: 9, width: CELL_SIZE, height: CELL_SIZE, health: 100 };
+        let bullets = [];
+        let enemies = [];
+        let particles = [];
+        let score = 0;
+
+        // Controles
+        const keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space' && !keys.Space) shoot();
+        });
+        document.addEventListener('keyup', (e) => keys[e.code] = false);
+
+        function drawTank(x, y, color, isPlayer) {
+            ctx.save();
+            const cx = x * CELL_SIZE + CELL_SIZE / 2;
+            const cy = y * CELL_SIZE + CELL_SIZE / 2;
+            const size = CELL_SIZE - 6;
+
+            // Corpo do tanque
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.roundRect(cx - size/2, cy - size/2, size, size, size/4);
+            ctx.fill();
+
+            // Canhão
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#555';
+            ctx.fillRect(cx - 3, cy - 40, 6, 35);
+            ctx.restore();
+
+            // Olho (apenas para player)
+            if (isPlayer) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(cx + size/4, cy - size/8, 4, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        function drawBullet(x, y, dx, dy) {
+            const speed = 10;
+            const px = x * CELL_SIZE + CELL_SIZE / 2;
+            const py = y * CELL_SIZE + CELL_SIZE / 2;
+
+            // Desenhar no mundo real
+            const screenX = (px - player.x * CELL_SIZE) + canvas.width/2;
+            const screenY = (py - player.y * CELL_SIZE) + canvas.height/2;
+
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, 6, 0, Math.PI*2);
+            ctx.fill();
+
+            // Glow
+            ctx.shadowColor = '#ffeb3b';
+            ctx.shadowBlur = 15;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Movimento real das balas
+            bullets.forEach(b => {
+                b.x += b.vx * speed;
+                b.y -= b.vy * speed;
+
+                // Colisão com paredes
+                if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                    b.dead = true;
+                    createExplosion(b.x, b.y, '#ff6b6b', 8);
+                }
+
+                // Colisão com inimigos
+                enemies.forEach(enemy => {
+                    if (!b.dead && !enemy.alive && dist(screenX, screenY, enemy.x*CELL_SIZE + CELL_SIZE/2, enemy.y*CELL_SIZE + CELL_SIZE/2) < 30) {
+                        b.dead = true;
+                        enemy.health -= 34;
+                        createExplosion(screenX, screenY, '#ff6b6b', 12);
+                        if (enemy.health <= 0) killEnemy(enemy.x, enemy.y);
+                    }
+                });
+
+                // Colisão com player
+                if (!b.dead && dist(screenX, screenY, (player.x+0.5)*CELL_SIZE, (player.y+0.5)*CELL_SIZE) < 25) {
+                    b.dead = true;
+                    player.health -= 10;
+                    updateHealth();
+                    createExplosion(screenX, screenY, '#ff6b6b', 15);
+                }
+            });
+
+            // Limpar balas mortas
+            bullets = bullets.filter(b => !b.dead);
+        }
+
+        function drawEnemy(x, y, healthPercent) {
+            const cx = x * CELL_SIZE + CELL_SIZE / 2;
+            const cy = y * CELL_SIZE + CELL_SIZE / 2;
+
+            // Corpo do inimigo (verde venenoso)
+            ctx.fillStyle = `rgb(${100 + (1-healthPercent)*50}, ${150 + (1-healthPercent)*50}, ${50 + (1-healthPercent)*50})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, CELL_SIZE/2 - 4, 0, Math.PI*2);
+            ctx.fill();
+
+            // Canhão do inimigo
+            const angle = Math.atan2((player.y+0.5)*CELL_SIZE - cy, (player.x+0.5)*CELL_SIZE - cx);
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#555';
+            ctx.fillRect(-3, -40, 6, 38);
+            ctx.restore();
+
+            // Barra de vida do inimigo (mini)
+            const healthWidth = CELL_SIZE * 0.7;
+            const healthFill = healthPercent * healthWidth;
+            ctx.fillStyle = '#333';
+            ctx.fillRect(cx - healthWidth/2, cy + CELL_SIZE/2 - 8, healthWidth, 6);
+            ctx.fillStyle = healthPercent > 0.5 ? '#4caf50' : healthPercent > 0.25 ? '#ffeb3b' : '#f44336';
+            ctx.fillRect(cx - healthWidth/2, cy + CELL_SIZE/2 - 8, healthFill, 6);
+
+            // Olhos do inimigo (vermelhos)
+            ctx.fillStyle = '#ff0000';
+            ctx.shadowColor = '#ff0000';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(cx - 8, cy - 6, 3, 0, Math.PI*2);
+            ctx.arc(cx + 8, cy - 6, 3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Sombra tóxica
+            ctx.fillStyle = 'rgba(50, 200, 50, 0.3)';
+            ctx.beginPath();
+            ctx.arc(cx, cy + CELL_SIZE/2 + 2, CELL_SIZE/2 - 5, Math.PI, 0);
+            ctx.fill();
+        }
+
+        function drawParticle(x, y, vx, vy, color, life) {
+            const px = x * CELL_SIZE + CELL_SIZE / 2;
+            const py = y * CELL_SIZE + CELL_SIZE / 2;
+            const screenX = (px - player.x * CELL_SIZE) + canvas.width/2;
+            const screenY = (py - player.y * CELL_SIZE) + canvas.height/2;
+
+            ctx.globalAlpha = life;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, 4 * (1-life), 0, Math.PI*2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+
+        function shoot() {
+            const angle = -Math.PI / 2;
+            const velocity = 15;
+            bullets.push({
+                x: player.x + 0.5, y: player.y + 0.5,
+                vx: Math.cos(angle) * velocity, vy: Math.sin(angle) * velocity
+            });
+        }
+
+        function createExplosion(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+                    color: color, life: 1 + Math.random() * 0.5
+                });
+            }
+        }
+
+        function killEnemy(x, y) {
+            score += 100;
+            document.getElementById('score').textContent = score;
+            createExplosion(x, y, '#ffeb3b', 20);
+
+            // Spawn novo inimigo em outro lugar
+            const emptySpots = [];
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    if (!enemies.find(e => e.x === i && e.y === j) && i !== Math.floor(x) || true) {
+                        emptySpots.push({x: i, y: j});
+                    }
+                }
+            }
+            const spawn = emptySpots[Math.floor(Math.random() * emptySpots.length)];
+            enemies.push({ x: spawn.x, y: spawn.y, health: 100, alive: true });
+        }
+
+        function updateHealth() {
+            const percent = Math.max(0, player.health);
+            document.getElementById('health').style.width = percent + '%';
+            if (percent <= 30) document.getElementById('health').style.background = '#f44336';
+            else document.getElementById('health').style.background = 'linear-gradient(90deg, #ff6b6b, #ee5a24)';
+
+            if (player.health <= 0) gameOver();
+        }
+
+        function gameOver() {
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.7)';
+            ctx.font = 'bold 40px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('GAME OVER!', canvas.width/2, canvas.height/2);
+            ctx.font = '20px Arial';
+            ctx.fillStyle = '#fff';
+            ctx.fillText('Pressione F5 para reiniciar 🔄', canvas.width/2, canvas.height/2 + 40);
+        }
+
+        function dist(x1, y1, x2, y2) { return Math.sqrt((x2-x1)**2 + (y2-y1)**2); }
+
+        function updateAndDraw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Grid do mapa
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < GRID_SIZE; i++) {
+                ctx.beginPath(); ctx.moveTo(i * CELL_SIZE, 0); ctx.lineTo(i * CELL_SIZE, canvas.height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i * CELL_SIZE); ctx.lineTo(canvas.width, i * CELL_SIZE); ctx.stroke();
+            }
+
+            // Desenhar inimigos
+            enemies.forEach(e => { if (e.alive) drawEnemy(e.x, e.y, e.health/100); });
+
+            // Jogador
+            drawTank(player.x, player.y, '#4caf50', true);
+
+            // Balas
+            bullets.forEach(b => drawBullet(b.x, b.y, b.vx, b.vy));
+
+            // Partículas
+            particles = particles.filter(p => p.life > 0);
+            particles.forEach(p => drawParticle(p.x, p.y, p.vx, p.vy, p.color, p.life));
+        }
+
+        function spawnEnemies() {
+            if (enemies.length < 3 + Math.floor(score / 200)) {
+                const empty = [];
+                for (let i = 0; i < GRID_SIZE; i++) {
+                    for (let j = 0; j < GRID_SIZE; j++) {
+                        if (!enemies.find(e => e.x === i && e.y === j) && (i !== Math.floor(player.x) || j !== Math.floor(player.y))) {
+                            empty.push({x: i, y: j});
+                        }
+                    }
+                }
+                const spawn = empty[Math.floor(Math.random() * empty.length)];
+                enemies.push({ x: spawn.x, y: spawn.y, health: 100, alive: true });
+            }
+        }
+
+        setInterval(() => {
+            player.x += (keys['KeyA'] || keys['ArrowLeft']) - (keys['KeyD'] || keys['ArrowRight']);
+            player.y += (keys['KeyW'] || keys['ArrowUp']) - (keys['KeyS'] || keys['ArrowDown']);
+
+            // Limites do mapa
+            player.x = Math.max(0, Math.min(GRID_SIZE - 1, player.x));
+            player.y = Math.max(0, Math.min(GRID_SIZE - 1, player.y));
+        }, 50);
+
+        setInterval(spawnEnemies, 3000);
+
+        setInterval(updateAndDraw, 50);
+    </script>
+</body>
+</html>

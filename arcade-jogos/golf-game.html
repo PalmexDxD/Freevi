@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Golf Game - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #87CEEB 0%, #90EE90 50%, #F4A460 100%); overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; color: #fff; z-index: 100; text-shadow: 0 2px 10px rgba(0,0,0,0.5); font-size: 18px; }
+        .score-box { background: rgba(0,0,0,0.7); padding: 15px 25px; border-radius: 10px; margin: 10px; display: inline-block; font-weight: bold; min-width: 180px; }
+
+        /* Campo de golfe */
+        #golf-course { position: relative; width: 100%; height: 65vh; margin-top: 50px; background: linear-gradient(180deg, #228B22 0%, #32CD32 40%, #228B22 70%, #90EE90 100%); overflow: hidden; }
+
+        /* Obstáculos */
+        .bunker { position: absolute; background: #D2B48C; border-radius: 5px; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); }
+        .lake { position: absolute; background: linear-gradient(180deg, #4169E1, #1E90FF); border-radius: 50%; box-shadow: inset 0 0 30px rgba(0,0,0,0.3); }
+        .tree { position: absolute; width: 60px; height: 80px; background: linear-gradient(180deg, #228B22, #32CD32); border-radius: 40% 40% 40% 40% / 60% 60% 40% 40%; box-shadow: 5px 5px 15px rgba(0,0,0,0.2); }
+        .tree::before { content: ''; position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%); width: 40px; height: 60px; background: #8B4513; border-radius: 5px; }
+
+        /* Bandeira */
+        .hole-marker { position: absolute; width: 80px; height: 80px; border: 8px dashed rgba(255,0,0,0.7); border-radius: 50%; animation: pulseHole 2s ease-in-out infinite; }
+        .hole-marker::after { content: ''; position: absolute; top: 15px; left: 50%; transform: translateX(-50%); width: 30px; height: 8px; background: repeating-linear-gradient(45deg, #ff0000, #ff0000 10px, #ffffff 10px, #ffffff 20px); border-radius: 5px; animation: holeFlagFloat 3s ease-in-out infinite; }
+        @keyframes pulseHole { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.8; } }
+        @keyframes holeFlagFloat { 0%, 100% { transform: translateX(-50%) rotateY(0deg); } 50% { transform: translateX(-50%) rotateY(360deg); } }
+
+        /* Bola de golfe */
+        #golf-ball { position: absolute; width: 28px; height: 28px; background: radial-gradient(circle at 30% 30%, #fff, #f0f0f0); border-radius: 50%; box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 0 10px rgba(0,0,0,0.2); cursor: pointer; transition: all 0.1s ease; border: 2px solid #ccc; }
+        .ball-dimples { position: absolute; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle, transparent 30%, rgba(0,0,0,0.1) 35%, transparent 40%); }
+
+        /* Sombra da bola */
+        .ball-shadow { position: absolute; width: 32px; height: 8px; background: radial-gradient(ellipse, rgba(51,0,51,0.6), transparent); border-radius: 50%; top: calc(100% + 18px); left: 50%; transform: translateX(-50%); pointer-events: none; transition: all 0.1s ease; }
+
+        /* Mira */
+        #aim-line { position: absolute; height: 2px; background: rgba(255,0,0,0.6); transform-origin: left; transform: rotate(-45deg); pointer-events: none; display: none; }
+
+        /* Power-ups */
+        .powerup-indicator { position: fixed; bottom: 20px; left: 20px; background: rgba(0,0,0,0.8); padding: 15px 25px; border-radius: 10px; color: #fff; font-weight: bold; display: none; }
+        .powerup-indicator.active { display: inline-block; animation: powerupPulse 1s ease-in-out infinite; }
+        @keyframes powerupPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        /* Tela de menu */
+        #startScreen, #gameOverScreen, #levelComplete { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ffd93d; text-shadow: 0 0 50px rgba(255,217,61,0.8); margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ffd93d, #ff6b35); color: white; box-shadow: 0 10px 40px rgba(255,217,61,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(255,217,61,0.8); }
+
+        /* Bônus de estrelas */
+        .star-rating { display: none; color: #ffd93d; font-size: 40px; margin-top: 20px; }
+        .star-rating.three-stars { display: block; animation: starGlow 1s ease-out; }
+        @keyframes starGlow { 0% { text-shadow: 0 0 10px #ffd93d; } 50% { text-shadow: 0 0 30px #ffd93d, 0 0 50px #ff6b35; } 100% { text-shadow: 0 0 20px #ffd93d; } }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score-box">⛳ Golpes: <span id="strokesDisplay" style="color: #4ecdc4;">0</span></span>
+        <span class="score-box">⭐ Bônus: <span id="bonusDisplay" style="color: #ffd93d;">0</span></span>
+    </div>
+
+    <div id="golf-course">
+        <!-- Elementos serão inseridos via JS -->
+    </div>
+
+    <div id="aim-line"></div>
+
+    <div class="powerup-indicator" id="powerupIndicator"></div>
+
+    <div id="startScreen">
+        <h1>⛳ GOLF GAME</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Clique para golpear a bola! Tente o menor número de golpes!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 style="font-size: 48px; color: #ff6b35;">💀 GAME OVER</h1>
+        <p style="color: #fff; font-size: 24px;">Golpes Totais: <span id="finalStrokes" style="color: #ffd93d;"></span></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <div id="levelComplete" style="display: none;">
+        <h1 style="font-size: 48px; color: #ffd93d;">⭐⭐⭐ COMPLETE!</h1>
+        <p style="color: #fff; font-size: 24px;">Você atingiu a bandeira com perfeição!</p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let strokes = 0;
+        let bonusPoints = 0;
+        let ballPosition = { x: 50, y: 70 }; // % relative to course
+        let isBallRolling = false;
+        let rollSpeed = 0;
+        let targetHolePosition = { x: 85, y: 65 };
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        function initCourse() {
+            const course = document.getElementById('golf-course');
+
+            // Bunkers
+            const bunkers = [
+                { x: 10, y: 80, w: 35, h: 25 },
+                { x: 60, y: 40, w: 30, h: 20 },
+                { x: 35, y: 75, w: 25, h: 20 }
+            ];
+
+            bunkers.forEach(bunker => {
+                const bunkerEl = document.createElement('div');
+                bunkerEl.className = 'bunker';
+                bunkerEl.style.left = bunker.x + '%';
+                bunkerEl.style.top = bunker.y + '%';
+                bunkerEl.style.width = bunker.w + '%';
+                bunkerEl.style.height = bunker.h + '%';
+                course.appendChild(bunkerEl);
+            });
+
+            // Lakes
+            const lakes = [
+                { x: 85, y: 30, r: 12 },
+                { x: 60, y: 90, r: 15 }
+            ];
+
+            lakes.forEach(lake => {
+                const lakeEl = document.createElement('div');
+                lakeEl.className = 'lake';
+                lakeEl.style.left = lake.x + '%';
+                lakeEl.style.top = lake.y + '%';
+                lakeEl.style.width = (lake.r * 2) + '%';
+                lakeEl.style.height = (lake.r * 2) + '%';
+                course.appendChild(lakeEl);
+            });
+
+            // Trees
+            const trees = [
+                { x: 5, y: 10 }, { x: 8, y: 4 }, { x: 92, y: 5 },
+                { x: 93, y: 15 }, { x: 7, y: 85 }, { x: 90, y: 88 }
+            ];
+
+            trees.forEach(tree => {
+                const treeEl = document.createElement('div');
+                treeEl.className = 'tree';
+                treeEl.style.left = tree.x + '%';
+                treeEl.style.top = tree.y + '%';
+                course.appendChild(treeEl);
+            });
+
+            // Hole marker
+            const hole = document.createElement('div');
+            hole.className = 'hole-marker';
+            hole.style.left = targetHolePosition.x + '%';
+            hole.style.top = targetHolePosition.y + '%';
+            course.appendChild(hole);
+
+            // Ball
+            createBall();
+        }
+
+        function createBall() {
+            const ball = document.createElement('div');
+            ball.id = 'golf-ball';
+            ball.style.left = ballPosition.x + '%';
+            ball.style.top = ballPosition.y + '%';
+            document.getElementById('golf-course').appendChild(ball);
+
+            const ballDimples = document.createElement('div');
+            ballDimples.className = 'ball-dimples';
+            ball.appendChild(ballDimples);
+
+            const shadow = document.createElement('div');
+            shadow.className = 'ball-shadow';
+            document.getElementById('golf-course').appendChild(shadow);
+
+            updateBallShadow();
+        }
+
+        // ============================================
+        // SHOOTING
+        // ============================================
+
+        function shootBall() {
+            if (isBallRolling) return;
+
+            isBallRolling = true;
+
+            // Efeito visual de impacto
+            const ball = document.getElementById('golf-ball');
+            ball.style.transform = 'scale(0.9)';
+
+            setTimeout(() => {
+                ball.style.transform = '';
+            }, 100);
+
+            // Bola rola em direção ao alvo
+            let currentX = parseFloat(ball.style.left);
+            let currentY = parseFloat(ball.style.top);
+
+            function rollBall() {
+                const dx = targetHolePosition.x - currentX;
+                const dy = targetHolePosition.y - currentY;
+                const distance = Math.sqrt(dx * dx + dy * dy) / 100;
+
+                if (distance > 0.05) {
+                    // Rola na direção do alvo com um pouco de aleatoriedade
+                    const randomOffsetX = (Math.random() - 0.5) * 2;
+                    const randomOffsetY = (Math.random() - 0.5) * 2;
+
+                    currentX += dx * 0.1 + randomOffsetX;
+                    currentY += dy * 0.1 + randomOffsetY;
+
+                    ball.style.left = currentX + '%';
+                    ball.style.top = currentY + '%';
+                    updateBallShadow();
+
+                    rollSpeed = (dx * 0.1) / Math.sqrt(dx * dx + dy * dy) + (dy * 0.1) / Math.sqrt(dx * dx + dy * dy);
+
+                    requestAnimationFrame(rollBall);
+                } else {
+                    // Chegou perto do alvo
+                    checkHole();
+                }
+            }
+
+            rollBall();
+        }
+
+        function updateBallShadow() {
+            const shadow = document.querySelector('.ball-shadow');
+            shadow.style.left = (parseFloat(document.getElementById('golf-ball').style.left) - 16) + '%';
+            shadow.style.top = (parseFloat(document.getElementById('golf-ball').style.top) + 18) + 'px';
+        }
+
+        function checkHole() {
+            const ballRect = document.getElementById('golf-ball').getBoundingClientRect();
+            const holeRect = document.querySelector('.hole-marker').getBoundingClientRect();
+            const courseRect = document.getElementById('golf-course').getBoundingClientRect();
+
+            // Verifica se a bola está dentro da bandeira
+            if (ballRect.right > holeRect.left - courseRect.width * 0.15 &&
+                ballRect.left < holeRect.right + courseRect.width * 0.15 &&
+                ballRect.bottom > holeRect.top - courseRect.height * 0.15 &&
+                ballRect.top < holeRect.bottom + courseRect.height * 0.15) {
+
+                // Acertou a bandeira!
+                if (strokes <= 3) {
+                    levelComplete();
+                } else {
+                    gameOver();
+                }
+            } else {
+                if (strokes >= 8) {
+                    gameOver();
+                }
+            }
+        }
+
+        // ============================================
+        // GAME STATES
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('levelComplete').style.display = 'none';
+
+            strokes = 0;
+            bonusPoints = 0;
+            ballPosition = { x: 50, y: 70 };
+            isBallRolling = false;
+
+            resetCourse();
+            updateScore();
+
+            gameRunning = true;
+        }
+
+        function resetCourse() {
+            const course = document.getElementById('golf-course');
+            course.innerHTML = '';
+            initCourse();
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalStrokes').textContent = strokes;
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+
+        function levelComplete() {
+            gameRunning = false;
+            const stars = document.querySelector('.star-rating');
+            stars.classList.add('three-stars');
+            setTimeout(() => {
+                document.getElementById('levelComplete').style.display = 'flex';
+                playVictorySound();
+            }, 500);
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('levelComplete').style.display = 'none';
+            startGame();
+        }
+
+        // ============================================
+        // SOUNDS
+        // ============================================
+
+        function playHitSound() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+
+                const ctx = new AudioContext();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.2);
+
+                osc.start();
+                osc.stop(ctx.currentTime + 0.2);
+            } catch(e) {}
+        }
+
+        function playVictorySound() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+
+                const ctx = new AudioContext();
+
+                // Notas de vitória
+                [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                    setTimeout(() => {
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                        gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1);
+
+                        osc.start();
+                        osc.stop(ctx.currentTime + 1);
+                    }, i * 150);
+                });
+            } catch(e) {}
+        }
+
+        // ============================================
+        // CONTROLS
+        // ============================================
+
+        document.addEventListener('click', (e) => {
+            if (!gameRunning) return;
+
+            const courseRect = document.getElementById('golf-course').getBoundingClientRect();
+            if (e.target.closest('#golf-course')) {
+                shootBall();
+            }
+        });
+
+        // ============================================
+        // POWER-UP SYSTEM
+        // ============================================
+
+        function activatePowerUp(type) {
+            const indicator = document.getElementById('powerupIndicator');
+            indicator.classList.add('active');
+            indicator.textContent = `🎯 ${type}: Ative!`;
+
+            setTimeout(() => {
+                indicator.classList.remove('active');
+                indicator.textContent = '';
+            }, 3000);
+        }
+
+        // Adiciona power-ups aleatórios a cada nível
+        let powerupTimer = 0;
+
+        document.addEventListener('click', () => {
+            if (!gameRunning || isBallRolling) return;
+
+            powerupTimer++;
+            if (powerupTimer > 300 && Math.random() < 0.5) {
+                const powerups = ['aim-assist', 'power-shot'];
+                const type = powerups[Math.floor(Math.random() * powerups.length)];
+                activatePowerUp(type);
+                powerupTimer = 0;
+            }
+        });
+
+        // ============================================
+        // UPDATE SCORE
+        // ============================================
+
+        function updateScore() {
+            document.getElementById('strokesDisplay').textContent = strokes;
+            document.getElementById('bonusDisplay').textContent = bonusPoints;
+        }
+    </script>
+</body>
+</html>

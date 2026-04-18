@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Falling Sand - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #1a1a2e; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+
+        /* Container principal */
+        #gameContainer { position: relative; width: 100%; height: 80vh; margin-top: 50px; }
+
+        /* Canvas da simulação */
+        canvas { display: block; background: #0f0f23; border-radius: 10px; box-shadow: 0 0 40px rgba(78,205,196,0.2); cursor: crosshair; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; color: #fff; z-index: 100; text-shadow: 0 0 10px rgba(78,205,196,0.8); font-size: 18px; }
+        .hud-item { background: rgba(0,0,0,0.6); padding: 15px 25px; border-radius: 10px; margin: 10px 0; display: inline-block; }
+
+        /* Toolbar de elementos */
+        #toolbar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100; background: rgba(0,0,0,0.8); padding: 15px 30px; border-radius: 50px; display: flex; gap: 15px; }
+        .element-btn { width: 60px; height: 60px; border-radius: 50%; border: 4px solid #444; cursor: pointer; transition: all 0.2s ease; font-size: 28px; display: flex; align-items: center; justify-content: center; }
+        .element-btn:hover { transform: scale(1.15); }
+        .element-btn.active { border-color: #ff6b6b; transform: scale(1.2); box-shadow: 0 0 20px rgba(255,107,107,0.6); }
+
+        /* Controles */
+        .control-group { position: fixed; right: 20px; top: 100px; display: flex; flex-direction: column; gap: 10px; z-index: 100; }
+        .control-btn { padding: 15px 20px; border-radius: 10px; cursor: pointer; border: none; font-weight: bold; font-size: 14px; transition: all 0.2s ease; }
+        .control-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8); margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; box-shadow: 0 10px 40px rgba(255,107,107,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(255,107,107,0.8); }
+
+        /* Mensagem de fim */
+        #endMessage { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 48px; color: #ff6b6b; text-shadow: 0 0 30px rgba(255,107,107,0.8); display: none; z-index: 150; pointer-events: none; animation: floatMessage 3s ease-out forwards; }
+        @keyframes floatMessage { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } 20% { opacity: 1; transform: translate(-50%, -60%) scale(1.05); } 80% { opacity: 1; transform: translate(-50%, -40%) scale(0.95); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div class="hud-item">
+            <span>🧪 Elemento:</span>
+            <strong style="color: #4ecdc4; font-size: 20px;" id="currentElement">Água (H₂O)</strong>
+        </div>
+        <div class="hud-item">
+            <span>🔬 Partículas:</span>
+            <span style="color: #ffeb3b; font-size: 20px;" id="particleCount">15,000</span>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <button class="control-btn" onclick="setElement('water')" style="background: #4facfe;">💧 Água</button>
+        <button class="control-btn" onclick="setElement('sand')" style="background: #f6d365;">🏖️ Areia</button>
+        <button class="control-btn" onclick="setElement('lead')" style="background: #747d8c;">⬜ Chumbo</button>
+        <button class="control-btn" onclick="setElement('gas')" style="background: rgba(255,107,107,0.3);">💨 Gás</button>
+    </div>
+
+    <div id="gameContainer">
+        <canvas id="sandCanvas"></canvas>
+    </div>
+
+    <div id="toolbar">
+        <div class="element-btn active" data-element="water" onclick="setElement('water')">💧</div>
+        <div class="element-btn" data-element="sand" onclick="setElement('sand')">🏖️</div>
+        <div class="element-btn" data-element="lead" onclick="setElement('lead')">⬜</div>
+        <div class="element-btn" data-element="gas" onclick="setElement('gas')">💨</div>
+        <div class="element-btn" onclick="setElement('eraser')" title="Apagar">🧹</div>
+        <div class="element-btn" onclick="clearCanvas()" title="Limpar tudo">✖️</div>
+    </div>
+
+    <div id="startScreen">
+        <h1>🌊 FALLING SAND</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Clique e arraste para criar elementos!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ INICIAR SIMULAÇÃO</button>
+    </div>
+
+    <script>
+        // ============================================
+        // CONFIGURAÇÃO DO CANVAS
+        // ============================================
+
+        const canvas = document.getElementById('sandCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let cols, rows;
+        let grid = [];
+        let selectedElement = 'water';
+
+        const CELL_SIZE = 4;
+        const WIDTH_CELLS = 200;
+        const HEIGHT_CELLS = 300;
+
+        canvas.width = WIDTH_CELLS * CELL_SIZE;
+        canvas.height = HEIGHT_CELLS * CELL_SIZE;
+
+        // ============================================
+        // TIPOS DE ELEMENTOS
+        // ============================================
+
+        const ELEMENTS = {
+            empty: { name: 'empty', color: [0, 0, 0] },
+            water: { name: 'water', color: [78, 205, 196], density: 1, type: 'liquid' },
+            sand: { name: 'sand', color: [246, 211, 101], density: 3, type: 'solid' },
+            lead: { name: 'lead', color: [116, 125, 140], density: 10, type: 'heavy' },
+            gas: { name: 'gas', color: [255, 107, 107], density: -1, type: 'gas' }
+        };
+
+        // ============================================
+        // GRID FUNCTIONS
+        // ============================================
+
+        function initGrid() {
+            cols = WIDTH_CELLS;
+            rows = HEIGHT_CELLS;
+            grid = new Array(cols).fill(null).map(() => new Array(rows).fill(null));
+            canvas.width = cols * CELL_SIZE;
+            canvas.height = rows * CELL_SIZE;
+        }
+
+        function clearGrid() {
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    grid[c][r] = null;
+                }
+            }
+        }
+
+        // ============================================
+        // INTERACTION
+        // ============================================
+
+        let isDragging = false;
+        let lastX, lastY;
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            const rect = canvas.getBoundingClientRect();
+            lastX = e.clientX - rect.left;
+            lastY = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / CELL_SIZE);
+            const y = Math.floor((e.clientY - rect.top) / CELL_SIZE);
+
+            // Pincel com tamanho variável
+            const brushSize = 3 + (e.movementX * 0.1) + (e.movementY * 0.1);
+
+            for (let dy = -brushSize; dy <= brushSize; dy++) {
+                for (let dx = -brushSize; dx <= brushSize; dx++) {
+                    if (dx * dx + dy * dy > brushSize * brushSize) continue;
+
+                    const cx = x + dx;
+                    const cy = y + dy;
+
+                    if (cx >= 0 && cx < cols && cy >= 0 && cy < rows) {
+                        // Não sobre-escreva elementos densos com outros elementos densos
+                        if (grid[cx][cy] === null || ELEMENTS[selectedElement].density > ELEMENTS[grid[cx][cy]].density) {
+                            grid[cx][cy] = selectedElement;
+                        }
+                    }
+                }
+            }
+
+            lastX = e.clientX - rect.left;
+            lastY = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('mouseup', () => { isDragging = false; });
+        canvas.addEventListener('mouseleave', () => { isDragging = false; });
+
+        // ============================================
+        // UPDATES
+        // ============================================
+
+        function update() {
+            // Cria uma cópia para atualizar
+            const newGrid = grid.map(col => [...col]);
+
+            for (let c = 0; c < cols; c++) {
+                for (let r = rows - 1; r >= 0; r--) {
+                    const cell = grid[c][r];
+
+                    if (!cell || !ELEMENTS[cell]) continue;
+
+                    const elemProps = ELEMENTS[cell];
+
+                    if (elemProps.type === 'gas') {
+                        // Gás flutua para cima
+                        if (r > 0 && newGrid[c][r - 1] === null) {
+                            newGrid[c][r - 1] = cell;
+                            newGrid[c][r] = null;
+                        } else if (r > 0 && grid[c][r - 1] === 'gas' && Math.random() < 0.3) {
+                            // Gás pode trocar lugares com outro gás
+                            newGrid[c][r - 1] = cell;
+                            newGrid[c][r] = null;
+                        }
+                    } else if (elemProps.type === 'liquid') {
+                        // Líquido flui para baixo e se espalha lateralmente
+                        let moved = false;
+
+                        // Tenta mover para baixo
+                        if (r < rows - 1 && newGrid[c][r + 1] === null) {
+                            newGrid[c][r + 1] = cell;
+                            newGrid[c][r] = null;
+                            moved = true;
+                        } else if (r < rows - 1 && grid[c][r + 1] === 'water' && Math.random() < 0.3) {
+                            // Troca com outro líquido
+                            newGrid[c][r + 1] = cell;
+                            newGrid[c][r] = null;
+                        } else {
+                            // Tenta se espalhar lateralmente
+                            const sides = [[c - 1, r], [c + 1, r], [c - 1, r - 1], [c + 1, r - 1], [c - 1, r + 1], [c + 1, r + 1]];
+                            for (let side of sides) {
+                                if (side[0] >= 0 && side[0] < cols && side[1] >= 0 && side[1] < rows && newGrid[side[0]][side[1]] === null) {
+                                    newGrid[side[0]][side[1]] = cell;
+                                    newGrid[c][r] = null;
+                                    moved = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!moved && r > 0 && newGrid[c][r - 1] === null && Math.random() < 0.1) {
+                            // Lentamente sobe se estiver preso
+                            newGrid[c][r - 1] = cell;
+                            newGrid[c][r] = null;
+                        }
+                    } else if (elemProps.type === 'solid') {
+                        // Sólido afunda através de líquidos
+                        if (r < rows - 1 && grid[c][r + 1] === 'water' || grid[c][r + 1] === 'gas') {
+                            newGrid[c][r + 1] = cell;
+                            newGrid[c][r] = null;
+                        } else {
+                            // Sólido se espalha lateralmente e para baixo ocasionalmente
+                            const belowEmpty = newGrid[c][r + 1] === null;
+                            const sideEmpty = [c - 1, c + 1].some(col => col >= 0 && col < cols && newGrid[col][r] === null);
+
+                            if (belowEmpty || sideEmpty && Math.random() < 0.3) {
+                                let movedX = false;
+                                const dir = Math.random() < 0.5 ? -1 : 1;
+
+                                if (c + dir >= 0 && c + dir < cols && newGrid[c + dir][r] === null) {
+                                    newGrid[c + dir][r] = cell;
+                                    newGrid[c][r] = null;
+                                    movedX = true;
+                                }
+
+                                if (!movedX && belowEmpty) {
+                                    newGrid[c][r + 1] = cell;
+                                    newGrid[c][r] = null;
+                                }
+                            }
+                        }
+                    } else if (elemProps.type === 'heavy') {
+                        // Chumbo só afunda através de tudo
+                        if (r < rows - 1 && grid[c][r + 1] !== 'lead' && (grid[c][r + 1] === null || grid[c][r + 1] === 'gas')) {
+                            newGrid[c][r + 1] = cell;
+                            newGrid[c][r] = null;
+                        }
+                    }
+                }
+            }
+
+            grid = newGrid;
+        }
+
+        // ============================================
+        // RENDERING
+        // ============================================
+
+        function draw() {
+            ctx.fillStyle = '#0f0f23';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    const cell = grid[c][r];
+
+                    if (cell && ELEMENTS[cell]) {
+                        const [r1, g1, b1] = ELEMENTS[cell].color;
+                        ctx.fillStyle = `rgb(${r1}, ${g1}, ${b1})`;
+                        ctx.globalAlpha = 0.7 + Math.sin(Date.now() / 500 + c + r) * 0.1;
+
+                        // Efeito de brilho para água e gás
+                        if (cell === 'water' || cell === 'gas') {
+                            ctx.shadowColor = `rgb(${r1}, ${g1}, ${b1})`;
+                            ctx.shadowBlur = 5;
+                        } else {
+                            ctx.shadowBlur = 0;
+                        }
+
+                        // Forma para líquido
+                        if (ELEMENTS[cell].type === 'liquid') {
+                            ctx.beginPath();
+                            ctx.roundRect(c * CELL_SIZE + 1, r * CELL_SIZE + 1, CELL_SIZE - 2, CELL_SIZE - 2, 2);
+                            ctx.fill();
+                        } else if (ELEMENTS[cell].type === 'gas') {
+                            // Forma circular para gás
+                            ctx.beginPath();
+                            const size = (CELL_SIZE * 0.6) * (Math.sin(Date.now() / 300 + c * 2) * 0.1 + 1);
+                            ctx.arc(c * CELL_SIZE + CELL_SIZE / 2, r * CELL_SIZE + CELL_SIZE / 2, size, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            ctx.fillRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                        }
+
+                        ctx.shadowBlur = 0;
+                    }
+                }
+            }
+
+            ctx.globalAlpha = 1;
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        function gameLoop() {
+            update();
+            draw();
+            updateParticleCount();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateParticleCount() {
+            let count = 0;
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    if (grid[c][r]) count++;
+                }
+            }
+            document.getElementById('particleCount').textContent = count.toLocaleString();
+        }
+
+        // ============================================
+        // CONTROLES
+        // ============================================
+
+        function setElement(element) {
+            selectedElement = element;
+            const elementsBtn = document.querySelectorAll('.element-btn');
+            elementsBtn.forEach(btn => btn.classList.remove('active'));
+
+            if (element !== 'eraser') {
+                const activeBtn = document.querySelector(`.element-btn[data-element="${element}"]`);
+                if (activeBtn) activeBtn.classList.add('active');
+            } else {
+                // Remove todos os botões ativos para o apagador
+                elementsBtn.forEach(btn => btn.classList.remove('active'));
+            }
+
+            document.getElementById('currentElement').textContent = `${ELEMENTS[element]?.name || 'Apagador'}`;
+        }
+
+        function clearCanvas() {
+            if (confirm('Tem certeza que deseja limpar toda a simulação?')) {
+                clearGrid();
+            }
+        }
+
+        // ============================================
+        // INICIALIZAÇÃO
+        // ============================================
+
+        initGrid();
+        gameLoop();
+
+        // Adiciona elementos iniciais ao carregar
+        const initialElements = [
+            { c: 50, r: 80, element: 'sand', count: 100 },
+            { c: 60, r: 80, element: 'water', count: 200 }
+        ];
+
+        initialElements.forEach(({c, r, element, count}) => {
+            for (let i = 0; i < count; i++) {
+                grid[c + Math.floor(Math.random() * 10)][r + Math.floor(Math.random() * 15) / 2] = element;
+            }
+        });
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Jogo da Velha</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; min-height: 100vh; background: linear-gradient(135deg, #1a1a3e 0%, #2d1b4e 100%); display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .game-container { text-align: center; max-width: 400px; width: 100%; }
+        h1 { font-size: 3em; color: #ffeb3b; text-shadow: 0 0 20px rgba(255,235,59,0.5); margin-bottom: 20px; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .status { font-size: 1.5em; color: #fff; margin-bottom: 20px; min-height: 40px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 15px; }
+        .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .cell { width: 100px; height: 100px; background: linear-gradient(145deg, rgba(255,255,255,0.9), rgba(200,200,255,0.4)); border-radius: 15px; font-size: 3em; display: flex; justify-content: center; align-items: center; cursor: pointer; transition: all 0.3s ease; box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
+        .cell:hover:not(.taken) { transform: scale(1.1); background: linear-gradient(145deg, #fff, #ffd700); box-shadow: 0 12px 30px rgba(255,215,0,0.5); }
+        .cell.taken { cursor: default; animation: cellPop 0.3s ease; }
+        @keyframes cellPop { 0% { transform: scale(0); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        .restart-btn { padding: 15px 40px; font-size: 1.3em; border-radius: 50px; border: none; background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; cursor: pointer; transition: all 0.3s ease; font-weight: bold; box-shadow: 0 8px 20px rgba(255,107,107,0.4); }
+        .restart-btn:hover { transform: translateY(-3px) scale(1.05); box-shadow: 0 15px 35px rgba(255,107,107,0.6); }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🎮 Jogo da Velha</h1>
+        <div class="status" id="status"></div>
+        <div class="board" id="board"></div>
+        <button class="restart-btn" onclick="restart()">Reiniciar 🔄</button>
+    </div>
+
+    <script>
+        let board = ['', '', '', '', '', '', '', '', ''];
+        let currentPlayer = 'X';
+        let gameActive = true;
+
+        const winningConditions = [
+            [0,1,2], [3,4,5], [6,7,8], // Linhas
+            [0,3,6], [1,4,7], [2,5,8], // Colunas
+            [0,4,8], [2,4,6]            // Diagonais
+        ];
+
+        function createBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            board.forEach((cell, index) => {
+                const cellEl = document.createElement('div');
+                cellEl.className = 'cell' + (cell ? ' taken' : '');
+                cellEl.textContent = cell;
+                cellEl.onclick = () => makeMove(index);
+                boardEl.appendChild(cellEl);
+            });
+        }
+
+        function makeMove(index) {
+            if (board[index] !== '' || !gameActive) return;
+
+            board[index] = currentPlayer;
+            createBoard();
+
+            const status = document.getElementById('status');
+            if (checkWin()) {
+                status.textContent = `🎉 Jogador ${currentPlayer} Venceu!`;
+                status.style.background = currentPlayer === 'X' ? '#ff6b6b' : '#48dbfb';
+                gameActive = false;
+                celebrate();
+                return;
+            }
+
+            if (!board.includes('')) {
+                status.textContent = '🤝 Empate!';
+                status.style.background = '#fff';
+                gameActive = false;
+                return;
+            }
+
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+        }
+
+        function checkWin() {
+            return winningConditions.some(condition => {
+                const [a, b, c] = condition;
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    highlightWin(condition);
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        function highlightWin(condition) {
+            condition.forEach(index => {
+                const cell = document.querySelectorAll('.cell')[index];
+                cell.style.background = currentPlayer === 'X' ? 'linear-gradient(145deg, #ff6b6b, #ee5a24)' : 'linear-gradient(145deg, #48dbfb, #0abde3)';
+            });
+        }
+
+        function restart() {
+            board = ['', '', '', '', '', '', '', '', ''];
+            currentPlayer = 'X';
+            gameActive = true;
+            document.getElementById('status').textContent = '';
+            createBoard();
+        }
+
+        function celebrate() {
+            // Efeito de confetes
+            for(let i=0; i<100; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.textContent = '✨';
+                    confetti.style.cssText = `position:fixed; font-size:${Math.random()*24+16}px; left:${Math.random()*100}%; top:${Math.random()*100}%; animation: fall ${3+Math.random()*4}s linear; z-index:9999;`;
+                    document.body.appendChild(confetti);
+                }, i*10);
+            }
+
+            // Adicionar animação CSS para confetes
+            const style = document.createElement('style');
+            style.textContent = `@keyframes fall { 0% { transform: translateY(-100px) rotate(0deg); opacity:1; } 100% { transform: translateY(100vh) rotate(720deg); opacity:0; } }`;
+            document.head.appendChild(style);
+        }
+
+        createBoard();
+    </script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>Snake Game</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; min-height: 100vh; background: linear-gradient(135deg, #0a0a2b 0%, #1a1a4e 100%); display: flex; justify-content: center; align-items: center; }
+        .game-container { text-align: center; }
+        h1 { font-size: 2.5em; color: #00ff88; text-shadow: 0 0 20px rgba(0,255,136,0.5); margin-bottom: 20px; }
+        .score { font-size: 1.8em; color: #fff; margin-bottom: 10px; }
+        canvas { border-radius: 15px; box-shadow: 0 10px 40px rgba(0,255,136,0.3); cursor: crosshair; }
+        .controls { margin-top: 20px; color: #aaa; font-size: 0.9em; }
+        .restart-btn { margin-top: 20px; padding: 12px 40px; font-size: 1.2em; border-radius: 50px; border: none; background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; cursor: pointer; transition: all 0.3s ease; }
+        .restart-btn:hover { transform: scale(1.1); box-shadow: 0 10px 30px rgba(255,107,107,0.4); }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🐍 Snake Game</h1>
+        <div class="score">Pontuação: <span id="score">0</span></div>
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div class="controls">Use as setas do teclado para controlar 🎮</div>
+        <button class="restart-btn" onclick="resetGame()">Reiniciar 🔄</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        let snake = [{x: 10, y: 10}];
+        let food = {x: 0, y: 0};
+        let velocity = {x: 0, y: 0};
+        let score = 0;
+        let gameLoop;
+
+        document.addEventListener('keydown', changeDirection);
+
+        function changeDirection(event) {
+            const key = event.key;
+            if ((key === 'ArrowUp' || key === 'w') && velocity.y !== 1) { velocity = {x: 0, y: -1}; }
+            else if ((key === 'ArrowDown' || key === 's') && velocity.y !== -1) { velocity = {x: 0, y: 1}; }
+            else if ((key === 'ArrowLeft' || key === 'a') && velocity.x !== 1) { velocity = {x: -1, y: 0}; }
+            else if ((key === 'ArrowRight' || key === 'd') && velocity.x !== -1) { velocity = {x: 1, y: 0}; }
+        }
+
+        function spawnFood() {
+            food.x = Math.floor(Math.random() * tileCount);
+            food.y = Math.floor(Math.random() * tileCount);
+            // Evita nascer na cobra
+            snake.forEach(segment => { if (segment.x === food.x && segment.y === food.y) spawnFood(); });
+        }
+
+        function gameLoopFunc() {
+            moveSnake();
+            checkCollision();
+            drawGame();
+        }
+
+        function moveSnake() {
+            const head = {x: snake[0].x + velocity.x, y: snake[0].y + velocity.y};
+            snake.unshift(head);
+
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                document.getElementById('score').textContent = score;
+                spawnFood();
+            } else {
+                snake.pop();
+            }
+        }
+
+        function checkCollision() {
+            const head = snake[0];
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount || isSelfCollision(head)) {
+                gameOver();
+            }
+        }
+
+        function isSelfCollision(head) {
+            for (let i = 4; i < snake.length; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) return true;
+            }
+            return false;
+        }
+
+        function drawGame() {
+            // Limpa o canvas com efeito de rastro
+            ctx.fillStyle = 'rgba(10, 10, 43, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Desenha a cobra
+            snake.forEach((segment, index) => {
+                const gradient = ctx.createLinearGradient(segment.x * gridSize, segment.y * gridSize, (segment.x + 1) * gridSize, (segment.y + 1) * gridSize);
+                gradient.addColorStop(0, index === 0 ? '#00ff88' : '#00cc6a');
+                gradient.addColorStop(1, '#00cc6a');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.roundRect(segment.x * gridSize + 1, segment.y * gridSize + 1, gridSize - 2, gridSize - 2, index === 0 ? 8 : 4);
+                ctx.fill();
+
+                // Olhos na cabeça
+                if (index === 0) {
+                    ctx.fillStyle = 'white';
+                    const eyeSize = 4;
+                    const eyeOffset = 5;
+                    let leftEyeX, leftEyeY, rightEyeX, rightEyeY;
+                    if (velocity.x === 1) { leftEyeX = segment.x * gridSize + 10; leftEyeY = segment.y * gridSize + 8; rightEyeX = segment.x * gridSize + 14; rightEyeY = segment.y * gridSize + 8; }
+                    else if (velocity.x === -1) { leftEyeX = segment.x * gridSize + 6; leftEyeY = segment.y * gridSize + 8; rightEyeX = segment.x * gridSize + 10; rightEyeY = segment.y * gridSize + 8; }
+                    else { leftEyeX = segment.x * gridSize + 8; leftEyeY = segment.y * gridSize + 6; rightEyeX = segment.x * gridSize + 8; rightEyeY = segment.y * gridSize + 10; }
+                    ctx.beginPath(); ctx.arc(leftEyeX, leftEyeY, eyeSize, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(rightEyeX, rightEyeY, eyeSize, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = 'black';
+                    const pupilSize = 2;
+                    ctx.beginPath(); ctx.arc(leftEyeX + velocity.x * 1.5, leftEyeY + velocity.y * 1.5, pupilSize, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(rightEyeX + velocity.x * 1.5, rightEyeY + velocity.y * 1.5, pupilSize, 0, Math.PI*2); ctx.fill();
+                }
+            });
+
+            // Desenha a comida (frutas)
+            const fruitTypes = ['🍎', '🍊', '🍋', '🍉', '🍌', '🍇', '🍓', '🍒', '🍑'];
+            ctx.font = '16px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(fruitTypes[food.x % fruitTypes.length], food.x * gridSize + gridSize/2, food.y * gridSize + gridSize/2 + 1);
+
+            // Glow effect
+            ctx.shadowColor = '#00ff88';
+            ctx.shadowBlur = 15;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.shadowBlur = 0;
+        }
+
+        function gameOver() {
+            clearInterval(gameLoop);
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.8)';
+            ctx.font = 'bold 40px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('GAME OVER!', canvas.width/2, canvas.height/2);
+            ctx.font = '20px Arial';
+            ctx.fillStyle = '#fff';
+            ctx.fillText('Pressione Reiniciar', canvas.width/2, canvas.height/2 + 40);
+        }
+
+        function resetGame() {
+            clearInterval(gameLoop);
+            snake = [{x: 10, y: 10}];
+            velocity = {x: 0, y: 0};
+            score = 0;
+            document.getElementById('score').textContent = score;
+            spawnFood();
+            gameLoop = setInterval(gameLoopFunc, 150);
+        }
+
+        resetGame();
+    </script>
+</body>
+</html>

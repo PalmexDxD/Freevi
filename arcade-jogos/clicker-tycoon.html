@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clicker Tycoon - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #667eea 0%, #764ba2 100%); min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; overflow-x: hidden; }
+
+        /* HUD */
+        #hud { color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.5); font-size: 18px; margin-bottom: 20px; background: rgba(0,0,0,0.6); padding: 15px 30px; border-radius: 15px; }
+
+        /* Tabuleiro principal */
+        #mainArea { display: flex; gap: 40px; align-items: center; margin-bottom: 30px; flex-wrap: wrap; justify-content: center; }
+
+        /* Clicker Principal */
+        #clicker-container { text-align: center; }
+        .money-display { background: rgba(0,0,0,0.6); color: #ffd93d; font-size: 42px; font-weight: bold; padding: 15px 30px; border-radius: 15px; margin-bottom: 20px; text-shadow: 0 0 20px rgba(255,217,61,0.6); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .clicker-btn { width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #ffd93d, #ff6b35, #cc5a00); border: 8px solid rgba(255,255,255,0.3); box-shadow: 0 15px 40px rgba(255,107,53,0.5), inset 0 -15px 30px rgba(0,0,0,0.3); cursor: pointer; transition: all 0.1s ease; position: relative; overflow: hidden; }
+        .clicker-btn::before { content: '💰'; font-size: 96px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .clicker-btn:active { transform: scale(0.92); box-shadow: 0 10px 30px rgba(255,107,53,0.4), inset 0 -10px 20px rgba(0,0,0,0.3); }
+        .clicker-btn:hover { transform: scale(1.05); box-shadow: 0 20px 50px rgba(255,107,53,0.6), inset 0 -15px 30px rgba(0,0,0,0.3); }
+
+        /* Efeito de clique */
+        .click-effect { position: absolute; color: #ffd93d; font-size: 24px; font-weight: bold; text-shadow: 0 0 10px rgba(255,217,61,0.8); pointer-events: none; animation: floatUp 0.8s ease-out forwards; z-index: 100; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-60px) scale(1.2); } }
+
+        /* Loja */
+        #shop-container { background: rgba(0,0,0,0.7); padding: 25px; border-radius: 20px; min-width: 300px; max-height: 60vh; overflow-y: auto; }
+        .shop-header { text-align: center; color: #fff; font-size: 24px; font-weight: bold; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid rgba(255,255,255,0.1); }
+        .upgrade-btn { display: flex; align-items: center; gap: 15px; background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; padding: 18px; margin-bottom: 12px; border-radius: 12px; cursor: pointer; transition: all 0.3s ease; border: none; font-size: 16px; font-weight: bold; }
+        .upgrade-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 25px rgba(255,107,107,0.4); }
+        .upgrade-btn.disabled { opacity: 0.5; cursor: not-allowed; filter: grayscale(0.8); }
+        .upgrade-icon { font-size: 36px; }
+        .upgrade-name { flex: 1; }
+        .upgrade-cost { background: rgba(0,0,0,0.6); padding: 5px 12px; border-radius: 8px; min-width: 80px; text-align: center; color: #ffd93d; }
+
+        /* Animações de progresso */
+        .progress-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #ff6b6b, #ffd93d); border-radius: 3px; transition: width 0.3s ease; }
+
+        /* Telas */
+        #startScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ffd93d; text-shadow: 0 0 50px rgba(255,217,61,0.8); margin-bottom: 30px; animation: pulseTitle 2s ease-in-out infinite; }
+        @keyframes pulseTitle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.95; transform: scale(1.02); } }
+
+        /* Efeitos visuais */
+        .background-particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; overflow: hidden; }
+        .particle { position: absolute; width: 8px; height: 8px; border-radius: 50%; animation: floatParticle 15s linear infinite; opacity: 0.3; }
+        @keyframes floatParticle { from { transform: translateY(100vh) translateX(-100%); } to { transform: translateY(-10vh) translateX(100vw); } }
+
+        .floating-text { position: fixed; color: #ffd93d; font-weight: bold; text-shadow: 0 0 15px rgba(255,217,61,0.8); pointer-events: none; z-index: 150; animation: floatUpText 1s ease-out forwards; white-space: nowrap; }
+        @keyframes floatUpText { 0% { opacity: 1; transform: translateY(0) scale(1); } 20% { transform: translateY(-30px) scale(1.2); } 100% { opacity: 0; transform: translateY(-80px) scale(1); } }
+
+        /* Milestones */
+        #milestone-container { position: fixed; top: 20px; right: 20px; color: #fff; z-index: 100; display: none; }
+        .milestone-badge { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; padding: 15px 20px; border-radius: 12px; margin-bottom: 10px; font-size: 16px; font-weight: bold; box-shadow: 0 5px 20px rgba(255,107,107,0.4); animation: slideInRight 0.5s ease-out; }
+        @keyframes slideInRight { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
+    </style>
+</head>
+<body>
+    <div class="background-particles" id="particles"></div>
+
+    <div id="hud">
+        🌟 Nível: <span id="levelDisplay">1</span> | 💵 Click Value: <span id="clickValueDisplay">1</span> | ⏱️ Auto/seg: <span id="autoValueDisplay">0</span>
+    </div>
+
+    <div id="mainArea">
+        <div id="clicker-container">
+            <div class="money-display" id="moneyDisplay">💰 $0</div>
+            <div class="clicker-btn" onclick="clickMoney(event)"></div>
+        </div>
+
+        <div id="shop-container">
+            <div class="shop-header">🛒 LOJA DE ATUALIZAÇÕES</div>
+            <!-- Upgrades serão inseridos via JS -->
+        </div>
+    </div>
+
+    <div id="milestone-container"></div>
+
+    <div id="startScreen">
+        <h1>💰 CLICKER TYCOON</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Clique para ganhar dinheiro e compre upgrades!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let money = 0;
+        let clickValue = 1;
+        let autoValue = 0;
+        let level = 1;
+        let milestonesReached = {};
+
+        const upgrades = [
+            { id: 'cursor', name: 'Cursor Melhorado', icon: '👆', baseCost: 15, income: 0, clickBonus: 1, description: '+1 por clique' },
+            { id: 'auto1', name: 'Automação Básica', icon: '⚙️', baseCost: 50, income: 2, clickBonus: 0, description: '+2$/seg' },
+            { id: 'cursor2', name: 'Mouse Turbo', icon: '🖱️', baseCost: 250, income: 0, clickBonus: 5, description: '+5 por clique' },
+            { id: 'auto2', name: 'Fábrica #1', icon: '🏭', baseCost: 1000, income: 15, clickBonus: 0, description: '+15$/seg' },
+            { id: 'cursor3', name: 'Globo de Palco', icon: '🔮', baseCost: 1000, income: 0, clickBonus: 15, description: '+15 por clique' },
+            { id: 'auto3', name: 'Fábrica #2', icon: '🏗️', baseCost: 5000, income: 60, clickBonus: 0, description: '+60$/seg' },
+            { id: 'cursor4', name: 'Joia Mística', icon: '💎', baseCost: 2000, income: 0, clickBonus: 50, description: '+50 por clique' },
+            { id: 'auto4', name: 'Complexo Industrial', icon: '🏭', baseCost: 15000, income: 300, clickBonus: 0, description: '+300$/seg' },
+            { id: 'cursor5', name: 'Cetro Real', icon: '👑', baseCost: 50000, income: 0, clickBonus: 200, description: '+200 por clique' },
+            { id: 'auto5', name: 'Império Corporativo', icon: '🏢', baseCost: 100000, income: 2000, clickBonus: 0, description: '+2000$/seg' }
+        ];
+
+        const milestones = [
+            { threshold: 100, text: '💰 Primeiro $100!' },
+            { threshold: 500, text: '🎯 Primeiro nível de dinheiro!' },
+            { threshold: 1000, text: '🚀 Mil dólares conquistados!' },
+            { threshold: 5000, text: '👑 Rich tycoon nascido!' },
+            { threshold: 25000, text: '💫 Ultra富豪 status!' },
+            { threshold: 100000, text: '🌟 BILLIONAIRE STATUS!' }
+        ];
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        function initParticles() {
+            const container = document.getElementById('particles');
+            for (let i = 0; i < 50; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.top = Math.random() * 100 + '%';
+                particle.style.background = `hsla(${Math.random() * 360}, 70%, 60%, 0.5)`;
+                particle.style.animationDuration = (15 + Math.random() * 10) + 's';
+                particle.style.animationDelay = Math.random() * 10 + 's';
+                container.appendChild(particle);
+            }
+        }
+
+        function initShop() {
+            const shop = document.getElementById('shop-container');
+
+            upgrades.forEach(upgrade => {
+                const btn = document.createElement('button');
+                btn.className = 'upgrade-btn';
+                btn.id = `upgrade-${upgrade.id}`;
+                btn.innerHTML = `
+                    <span class="upgrade-icon">${upgrade.icon}</span>
+                    <div class="upgrade-name">${upgrade.name}
+                        <div style="font-size: 12px; opacity: 0.8; font-weight: normal;">${upgrade.description}</div>
+                    </div>
+                    <span class="upgrade-cost" id="cost-${upgrade.id}">$${formatNumber(upgrade.baseCost)}</span>
+                `;
+                btn.onclick = () => buyUpgrade(upgrade);
+                shop.appendChild(btn);
+            });
+        }
+
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num.toFixed(0);
+        }
+
+        // ============================================
+        // GAME FUNCTIONS
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            initParticles();
+            initShop();
+            gameLoop();
+        }
+
+        function clickMoney(e) {
+            money += clickValue;
+            updateDisplay();
+
+            // Efeito visual
+            const btn = document.querySelector('.clicker-btn');
+            const rect = btn.getBoundingClientRect();
+            const x = e.clientX || (rect.left + rect.width / 2);
+            const y = e.clientY || (rect.top + rect.height / 2);
+
+            showFloatingText(x, y, `+$${formatNumber(clickValue)}`);
+        }
+
+        function showFloatingText(x, y, text) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.textContent = text;
+            el.style.left = x + 'px';
+            el.style.top = (y - 40) + 'px';
+            document.body.appendChild(el);
+
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function buyUpgrade(upgrade) {
+            const cost = Math.floor(upgrade.baseCost * Math.pow(1.15, upgrades.filter(u => u.id.startsWith('auto') || u.id.startsWith('cursor')).length));
+            const costEl = document.getElementById(`cost-${upgrade.id}`);
+
+            if (money >= cost) {
+                money -= cost;
+                upgrade.income += upgrade.baseCost / 20;
+                upgrade.clickBonus = Math.floor(upgrade.baseCost / 10);
+
+                updateDisplay();
+                renderShop();
+
+                // Milestone check
+                checkMilestones();
+            } else {
+                const btn = document.getElementById(`upgrade-${upgrade.id}`);
+                btn.style.animation = 'shake 0.5s';
+                setTimeout(() => btn.style.animation = '', 500);
+            }
+        }
+
+        function renderShop() {
+            upgrades.forEach(upgrade => {
+                const currentCost = Math.floor(upgrade.baseCost * Math.pow(1.15, upgrades.filter(u => u.id.startsWith('auto') || u.id.startsWith('cursor')).length));
+                const costEl = document.getElementById(`cost-${upgrade.id}`);
+                const btn = document.getElementById(`upgrade-${upgrade.id}`);
+
+                if (costEl) costEl.textContent = '$' + formatNumber(currentCost);
+
+                if (money >= currentCost) {
+                    btn.classList.remove('disabled');
+                } else {
+                    btn.classList.add('disabled');
+                }
+            });
+        }
+
+        function updateDisplay() {
+            document.getElementById('moneyDisplay').textContent = '💰 $' + formatNumber(money);
+            document.getElementById('clickValueDisplay').textContent = formatNumber(clickValue);
+            document.getElementById('autoValueDisplay').textContent = formatNumber(autoValue);
+            document.getElementById('levelDisplay').textContent = level;
+
+            renderShop();
+        }
+
+        function gameLoop() {
+            if (autoValue > 0) {
+                money += autoValue / 10;
+                updateDisplay();
+            }
+
+            // Level up every 5000 money
+            const prevLevel = level;
+            level = Math.floor(money / 5000) + 1;
+            if (level > prevLevel) {
+                showFloatingText(window.innerWidth/2, window.innerHeight/3, '⭐ Nível ' + level + '!');
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function checkMilestones() {
+            const container = document.getElementById('milestone-container');
+            container.style.display = 'block';
+
+            milestones.forEach(m => {
+                if (money >= m.threshold && !milestonesReached[m.threshold]) {
+                    milestonesReached[m.threshold] = true;
+                    const badge = document.createElement('div');
+                    badge.className = 'milestone-badge';
+                    badge.textContent = m.text;
+                    container.appendChild(badge);
+                }
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Shooter - Arcade Jogos</title>
+    <link rel="stylesheet" href="../styles.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0a0a15; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; color: #fff; z-index: 100; text-shadow: 0 0 10px #ff6b6b; font-size: 18px; }
+        .score { color: #4ecdc4; font-size: 24px; font-weight: bold; }
+
+        /* Jogador */
+        #player { position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%); width: 60px; height: 80px; background: linear-gradient(180deg, #4ecdc4, #44a3aa); clip-path: polygon(50% 0%, 100% 20%, 100% 100%, 50% 80%, 0% 100%, 0% 20%); box-shadow: 0 0 30px rgba(78,205,196,0.6); transition: transform 0.1s; }
+        .player-aiming { transform: translateX(-50%) rotate(-15deg) scale(1.1); }
+
+        /* Projetéis */
+        .bullet { position: absolute; width: 8px; height: 24px; background: #fff; border-radius: 50%; box-shadow: 0 0 15px #fff, 0 0 30px #ff6b6b; left: 50%; top: -30px; transform: translateX(-50%); pointer-events: none; }
+
+        /* Inimigos */
+        .enemy { position: absolute; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 0 20px currentColor; animation: pulseEnemy 1s infinite alternate; }
+        @keyframes pulseEnemy { from { transform: scale(1); } to { transform: scale(1.1); } }
+
+        /* Explosões */
+        .explosion { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, #ff6b6b 30%, transparent 70%); transform: translate(-50%, -50%); animation: explodeEffect 0.5s ease-out forwards; pointer-events: none; }
+        @keyframes explodeEffect { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); } 50% { opacity: 0.8; transform: translate(-50%, -50%) scale(1.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } }
+
+        /* Estrelas de fundo */
+        .star { position: absolute; width: 3px; height: 3px; background: white; border-radius: 50%; animation: twinkle 2s ease-in-out infinite; opacity: 0.6; }
+        @keyframes twinkle { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+        /* Tela de início */
+        #startScreen, #gameOverScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8); margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; box-shadow: 0 10px 40px rgba(255,107,107,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(255,107,107,0.8); }
+
+        /* Power-ups */
+        .powerup { position: absolute; font-size: 24px; animation: floatPowerup 2s ease-in-out infinite; pointer-events: none; }
+        @keyframes floatPowerup { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+
+        /* Partículas de fundo */
+        .background-particle { position: absolute; width: 4px; height: 4px; background: rgba(255,255,255,0.3); border-radius: 50%; animation: floatParticles 15s linear infinite; }
+        @keyframes floatParticles { from { transform: translateY(100vh) translateX(-100%); } to { transform: translateY(-100px) translateX(100%); } }
+
+        /* Menu de pausa */
+        #pauseMenu { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 300; flex-direction: column; align-items: center; justify-content: center; }
+        #pauseMenu.active { display: flex; }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score">Pontos: <span id="scoreDisplay">0</span></span>
+        <span style="margin-left: 30px;">Vidas: ❤️❤️❤️</span>
+        <span style="margin-left: 30px;">🔥 Combo x<span id="comboDisplay">1</span></span>
+    </div>
+
+    <div id="player"></div>
+
+    <div id="startScreen">
+        <h1>🚀 SPACE SHOOTER</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Defenda o planeta dos invasores!</p>
+        <button class="btn btn-primary" onclick="startGame()">🎮 JOGAR AGORA</button>
+        <p style="color: #aaa; margin-top: 20px;">Mouse para mover • Clique para atirar</p>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 style="font-size: 56px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8);">💀 GAME OVER</h1>
+        <p style="color: #fff; font-size: 32px;">Pontuação Final: <span id="finalScore" style="color: #4ecdc4;"></span></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <div id="pauseMenu">
+        <h1 style="font-size: 48px; color: #fff;">⏸️ PAUSADO</h1>
+        <button class="btn btn-primary" onclick="resumeGame()">▶️ Continuar</button>
+        <button class="btn" style="background: #44a3aa;" onclick="togglePause()">❚❚ Pause</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let score = 0;
+        let lives = 3;
+        let combo = 1;
+        let lastTime = 0;
+        let playerX, playerY;
+        let projectiles = [];
+        let enemies = [];
+        let particles = [];
+        let powerups = [];
+
+        // ============================================
+        // INICIALIZAÇÃO
+        // ============================================
+
+        function initGame() {
+            document.getElementById('scoreDisplay').textContent = '0';
+            document.getElementById('comboDisplay').textContent = '1';
+
+            // Cria estrelas de fundo
+            for(let i=0; i<200; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 2 + 's';
+                document.body.appendChild(star);
+            }
+
+            // Cria partículas de fundo
+            for(let i=0; i<50; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'background-particle';
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.animationDuration = (15 + Math.random() * 10) + 's';
+                particle.style.animationDelay = Math.random() * 10 + 's';
+                document.body.appendChild(particle);
+            }
+        }
+
+        function startGame() {
+            initGame();
+
+            // Esconde telas
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('pauseMenu').classList.remove('active');
+
+            // Limpa elementos antigos
+            projectiles.forEach(p => p.element.remove());
+            enemies.forEach(e => e.element.remove());
+            particles.forEach(p => p.element.remove());
+            powerups.forEach(p => p.element.remove());
+            projectiles = [];
+            enemies = [];
+            particles = [];
+            powerups = [];
+
+            score = 0;
+            lives = 3;
+            combo = 1;
+            document.getElementById('scoreDisplay').textContent = '0';
+            document.getElementById('comboDisplay').textContent = '1';
+
+            playerX = window.innerWidth / 2;
+            playerY = window.innerHeight - 150;
+            updatePlayerPosition();
+
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            startGame();
+        }
+
+        function togglePause() {
+            if (!gameRunning) return;
+
+            const pauseMenu = document.getElementById('pauseMenu');
+            if (pauseMenu.style.display === 'flex') {
+                pauseMenu.style.display = 'none';
+            } else {
+                pauseMenu.style.display = 'flex';
+            }
+        }
+
+        function resumeGame() {
+            document.getElementById('pauseMenu').style.display = 'none';
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            spawnEnemies();
+            updatePlayer(dt);
+            updateProjectiles(dt);
+            updateEnemies(dt);
+            updateParticles(dt);
+            checkCollisions();
+            updateScore();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // PLAYER
+        // ============================================
+
+        function updatePlayer(dt) {
+            const rect = getMousePosition();
+            playerX = rect.x;
+            playerY = window.innerHeight - 150;
+
+            updatePlayerPosition();
+
+            // Inclinação do jogador baseado no mouse
+            const angle = Math.min(Math.max((rect.x - playerX) * 0.1, -30), 30);
+            document.getElementById('player').style.transform = `translateX(-50%) rotate(${angle}deg) scale(1 + score/1000)`;
+        }
+
+        function updatePlayerPosition() {
+            const player = document.getElementById('player');
+            player.style.left = playerX + 'px';
+            player.style.top = (window.innerHeight - 230) + 'px';
+        }
+
+        // ============================================
+        // SHOOTING
+        // ============================================
+
+        document.addEventListener('click', (e) => {
+            if (!gameRunning) return;
+
+            const rect = getMousePosition();
+            fireProjectile(rect.x, rect.y - 100);
+
+            // Combo aumentado
+            combo = Math.min(combo + 0.5, 10);
+            document.getElementById('comboDisplay').textContent = Math.floor(combo);
+        });
+
+        function fireProjectile(y) {
+            const bullet = document.createElement('div');
+            bullet.className = 'bullet';
+            bullet.style.left = playerX + 'px';
+            bullet.style.top = (window.innerHeight - 230 - 80) + 'px';
+            document.body.appendChild(bullet);
+
+            projectiles.push({
+                x: playerX,
+                y: window.innerHeight - 230 - 80,
+                element: bullet,
+                speed: 15
+            });
+        }
+
+        function updateProjectiles(dt) {
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.y -= p.speed;
+                p.element.style.top = p.y + 'px';
+
+                if (p.y < -30) {
+                    p.element.remove();
+                    projectiles.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================
+        // SPAWN ENEMIGOS
+        // ============================================
+
+        let enemySpawnTimer = 0;
+
+        function spawnEnemies() {
+            if (!gameRunning) return;
+
+            enemySpawnTimer++;
+            const spawnRate = Math.max(50, 120 - score / 5);
+
+            if (enemySpawnTimer > spawnRate) {
+                enemySpawnTimer = 0;
+                spawnEnemy();
+
+                // Aumenta dificuldade com o tempo
+                const diffMultiplier = 1 + Math.floor(score/1000) * 0.2;
+                if (Math.random() < 0.3 * diffMultiplier) {
+                    spawnEnemy(true);
+                }
+            }
+        }
+
+        function spawnEnemy(isElite = false) {
+            const enemyEl = document.createElement('div');
+            enemyEl.className = 'enemy';
+            enemyEl.style.left = Math.random() * window.innerWidth + 'px';
+            enemyEl.style.top = '-60px';
+
+            if (isElite) {
+                enemyEl.innerHTML = '👾';
+                enemyEl.style.width = '80px';
+                enemyEl.style.height = '80px';
+                enemyEl.style.background = '#9b59b6';
+                enemyEl.style.color = '#fff';
+            } else {
+                const emotes = ['👾', '🤖', '💀'];
+                enemyEl.innerHTML = emotes[Math.floor(Math.random() * emotes.length)];
+            }
+
+            document.body.appendChild(enemyEl);
+
+            enemies.push({
+                x: parseFloat(enemyEl.style.left),
+                y: -60,
+                isElite: isElite,
+                speed: 1.5 + Math.random() + (score/5000),
+                element: enemyEl
+            });
+        }
+
+        function updateEnemies(dt) {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.y += e.speed;
+                e.element.style.top = e.y + 'px';
+
+                // Remove se sair da tela
+                if (e.y > window.innerHeight) {
+                    e.element.remove();
+                    enemies.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================
+        // EXPLOSÕES
+        // ============================================
+
+        function createExplosion(x, y) {
+            const explosion = document.createElement('div');
+            explosion.className = 'explosion';
+            explosion.style.left = x + 'px';
+            explosion.style.top = y + 'px';
+            document.body.appendChild(explosion);
+
+            setTimeout(() => explosion.remove(), 500);
+        }
+
+        function createParticles(x, y) {
+            for(let i=0; i<8; i++) {
+                const particle = document.createElement('div');
+                particle.style.position = 'absolute';
+                particle.style.left = x + 'px';
+                particle.style.top = y + 'px';
+                particle.style.width = '6px';
+                particle.style.height = '6px';
+                particle.style.borderRadius = '50%';
+                particle.style.background = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                document.body.appendChild(particle);
+
+                const angle = (i/8) * Math.PI * 2;
+                const velocity = 8 + Math.random() * 4;
+                const vx = Math.cos(angle) * velocity;
+                const vy = Math.sin(angle) * velocity;
+
+                let px = x;
+                let py = y;
+                let opacity = 1;
+
+                function animate() {
+                    px += vx;
+                    py += vy;
+                    opacity -= 0.03;
+
+                    particle.style.left = px + 'px';
+                    particle.style.top = py + 'px';
+                    particle.style.opacity = opacity;
+
+                    if (opacity > 0) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        particle.remove();
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            }
+        }
+
+        // ============================================
+        // COLISÕES
+        // ============================================
+
+        function checkCollisions() {
+            const playerRect = document.getElementById('player').getBoundingClientRect();
+
+            // Projéteis vs inimigos
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+
+                    if (p.y <= e.y + e.element.offsetHeight &&
+                        p.x >= e.x - 25 && p.x <= e.x + e.element.offsetWidth) {
+
+                        // Hit!
+                        createExplosion(e.x, e.y);
+                        createParticles(e.x, e.y);
+
+                        const enemyEl = e.element;
+                        const scorePoints = e.isElite ? 50 : 10;
+                        score += scorePoints * combo;
+
+                        document.getElementById('scoreDisplay').textContent = Math.floor(score);
+
+                        if (score % 500 === 0) {
+                            lives++;
+                            const livesEl = document.querySelector('.score:nth-child(2)');
+                            livesEl.textContent = 'Vidas: ❤️'.repeat(lives);
+
+                            // Power-up de vida aparece
+                            spawnPowerUp(e.x, e.y - 30, '❤️');
+                        }
+
+                        enemyEl.remove();
+                        enemies.splice(j, 1);
+                        projectiles.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+
+            // Inimigos vs jogador
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+
+                if (playerRect && playerRect.left <= e.x + 40 &&
+                    playerRect.right >= e.x - 10 &&
+                    playerRect.top <= e.y + 40 &&
+                    playerRect.bottom >= e.y) {
+
+                    createExplosion(e.x, e.y);
+                    enemyEl = e.element;
+                    const hitPoints = e.isElite ? 1 : 2;
+
+                    enemyEl.remove();
+                    enemies.splice(i, 1);
+
+                    lives -= hitPoints;
+                    document.querySelector('.score:nth-child(2)').textContent = 'Vidas: ❤️'.repeat(lives);
+
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+            }
+        }
+
+        function updateScore() {
+            if (Math.floor(score) % 100 === 0) {
+                document.getElementById('scoreDisplay').textContent = Math.floor(score);
+            }
+        }
+
+        // ============================================
+        // POWER-UPS
+        // ============================================
+
+        function spawnPowerUp(x, y, emoji) {
+            const powerupEl = document.createElement('div');
+            powerupEl.className = 'powerup';
+            powerupEl.textContent = emoji;
+            powerupEl.style.left = x + 'px';
+            powerupEl.style.top = (y - 30) + 'px';
+            document.body.appendChild(powerupEl);
+
+            powerups.push({
+                x: x,
+                y: y - 30,
+                element: powerupEl
+            });
+        }
+
+        // ============================================
+        // GAME OVER
+        // ============================================
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = Math.floor(score);
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+
+        // ============================================
+        // MOUSE MOVEMENT
+        // ============================================
+
+        function getMousePosition() {
+            return { x: event.clientX, y: event.clientY };
+        }
+    </script>
+</body>
+</html>

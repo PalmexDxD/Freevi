@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dino Runner - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #fff; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+        /* Container do jogo */
+        #gameContainer { position: relative; width: 100%; height: 500px; margin-top: 50px; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; z-index: 100; font-size: 18px; color: #535353; }
+        .score { font-weight: bold; color: #535353; }
+
+        /* Dino */
+        #dino { position: absolute; width: 43px; height: 47px; left: 50px; bottom: 0; z-index: 10; transition: transform 0.1s, opacity 0.2s; }
+        .dino-front { background: #535353; clip-path: polygon(20% 0%, 80% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%); }
+        .dino-back { background: #636363; clip-path: polygon(25% 0%, 75% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%); }
+        .dino-sideways { transform: scaleX(-1); }
+
+        /* Obstáculos */
+        .cactus-small { position: absolute; width: 20px; height: 40px; bottom: 0; z-index: 9; background: #36b8ae; clip-path: polygon(50% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%); }
+        .cactus-large { position: absolute; width: 26px; height: 50px; bottom: 0; z-index: 9; background: #36b8ae; clip-path: polygon(40% 0%, 60% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%); }
+        .bird { position: absolute; width: 40px; height: 30px; z-index: 9; }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen, #pauseMenu { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,0.95); z-index: 200; }
+        #startScreen h1 { font-size: 72px; color: #535353; text-transform: uppercase; letter-spacing: 8px; margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 20px; border-radius: 10px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; }
+        .btn-primary { background: #535353; color: white; }
+        .btn-primary:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(83,83,83,0.4); }
+
+        /* Animações */
+        @keyframes jumpAnim { 0% { transform: translateY(0); } 50% { transform: translateY(-90px); } 100% { transform: translateY(0); } }
+        .jumping { animation: jumpAnim 0.6s ease; }
+
+        @keyframes birdFlyBy { 0% { top: -100px; } 100% { top: 10px; } }
+        .bird-flying { animation: birdFlyBy 2.5s linear; }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score">Distância: <span id="distanceDisplay">0</span>m</span>
+        <span style="margin-left: 30px;">Pontos: <span id="scoreDisplay">0</span></span>
+        <span style="margin-left: 30px;">Recorde: <span id="highScoreDisplay">0</span>m</span>
+    </div>
+
+    <div id="gameContainer">
+        <div id="dino"><div class="dino-front"></div><div class="dino-back"></div></div>
+        <!-- Obstáculos serão inseridos aqui -->
+    </div>
+
+    <div id="startScreen">
+        <h1>DINO RUNNER</h1>
+        <p style="color: #535353; margin-bottom: 30px;">Pressione ESPAÇO ou CLIQUE para pular!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 style="color: #535353;">💀 GAME OVER</h1>
+        <p style="color: #535353; margin: 20px 0;">Distância: <span id="finalDistance">0</span>m</p>
+        <p style="color: #aaa;">Pontos: <span id="finalScore">0</span></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <div id="pauseMenu" style="display: none;">
+        <h1 style="color: #535353;">⏸️ PAUSADO</h1>
+        <button class="btn btn-primary" onclick="resumeGame()">▶️ Continuar</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let lastTime = 0;
+        let gameSpeed = 6;
+        let score = 0;
+        let distance = 0;
+        let highScore = parseInt(localStorage.getItem('dinoRunnerHighScore')) || 0;
+        let canJump = true;
+        let obstacles = [];
+        let spawnTimer = 0;
+
+        document.getElementById('highScoreDisplay').textContent = Math.floor(highScore);
+
+        // ============================================
+        // INICIALIZAÇÃO E CONTROLES
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            resetGameData();
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGameData() {
+            score = 0;
+            distance = 0;
+            gameSpeed = 6;
+            spawnTimer = 0;
+            obstacles.forEach(o => o.element.remove());
+            obstacles = [];
+
+            document.getElementById('scoreDisplay').textContent = '0';
+            document.getElementById('distanceDisplay').textContent = '0';
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            startGame();
+        }
+
+        function resumeGame() {
+            document.getElementById('pauseMenu').style.display = 'none';
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Controles de pular
+        document.addEventListener('keydown', (e) => {
+            if ((e.code === 'Space' || e.code === 'ArrowUp') && !gameRunning) {
+                startGame();
+            } else if ((e.code === 'Space' || e.code === 'ArrowUp') && canJump && gameRunning) {
+                jump();
+            } else if (e.code === 'Escape' && gameRunning) {
+                togglePause();
+            }
+        });
+
+        document.addEventListener('click', () => {
+            if (!gameRunning) startGame();
+            else if (canJump && gameRunning) jump();
+        });
+
+        function togglePause() {
+            const pauseMenu = document.getElementById('pauseMenu');
+            gameRunning = !gameRunning;
+            if (gameRunning) {
+                pauseMenu.style.display = 'none';
+                requestAnimationFrame(gameLoop);
+            } else {
+                pauseMenu.style.display = 'flex';
+            }
+        }
+
+        function jump() {
+            canJump = false;
+            const dino = document.getElementById('dino');
+            if (!dino.classList.contains('jumping')) {
+                dino.classList.add('jumping');
+                setTimeout(() => {
+                    dino.classList.remove('jumping');
+                    canJump = true;
+                }, 600);
+            }
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            updateGame(dt);
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateGame() {
+            // Aumenta velocidade gradualmente
+            gameSpeed = 6 + score / 500;
+
+            // Gera obstáculos
+            spawnObstacle();
+
+            // Atualiza obstáculos
+            updateObstacles();
+
+            // Verifica colisões
+            checkCollisions();
+
+            // Atualiza pontuação
+            score += gameSpeed * 0.1;
+            distance += gameSpeed / 100;
+            document.getElementById('scoreDisplay').textContent = Math.floor(score);
+            document.getElementById('distanceDisplay').textContent = Math.floor(distance);
+
+            // Verifica recorde
+            if (Math.floor(distance) > highScore) {
+                highScore = Math.floor(distance);
+                document.getElementById('highScoreDisplay').textContent = highScore;
+                localStorage.setItem('dinoRunnerHighScore', highScore);
+            }
+        }
+
+        // ============================================
+        // OBSTÁCULOS
+        // ============================================
+
+        function spawnObstacle() {
+            spawnTimer++;
+            const minSpawnTime = 60 / gameSpeed;
+            const randomVariation = Math.random() * 30 + 40;
+
+            if (spawnTimer > minSpawnTime) {
+                spawnTimer = 0;
+
+                // Tipos de obstáculos
+                const rand = Math.random();
+
+                if (rand < 0.2 && gameSpeed > 10) {
+                    // Ave voadora
+                    spawnBird();
+                } else if (rand < 0.7) {
+                    // Cacto grande
+                    spawnCactus('large');
+                } else {
+                    // Cacto pequeno
+                    spawnCactus('small');
+                }
+            }
+        }
+
+        function spawnCactus(size) {
+            const cactus = document.createElement('div');
+            cactus.className = size === 'large' ? 'cactus-large' : 'cactus-small';
+            cactus.style.left = window.innerWidth + 'px';
+            document.getElementById('gameContainer').appendChild(cactus);
+
+            obstacles.push({
+                type: 'cactus',
+                element: cactus,
+                hitPoint: size === 'large' ? 1 : 2,
+                width: size === 'large' ? 26 : 20
+            });
+        }
+
+        function spawnBird() {
+            const bird = document.createElement('div');
+            bird.className = 'bird';
+            bird.innerHTML = '🐦';
+            bird.style.left = window.innerWidth + 'px';
+            bird.style.top = '-30px';
+            document.getElementById('gameContainer').appendChild(bird);
+
+            obstacles.push({
+                type: 'bird',
+                element: bird,
+                hitPoint: 1,
+                width: 40,
+                height: 30
+            });
+        }
+
+        function updateObstacles() {
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+
+                if (obs.type === 'cactus') {
+                    obs.element.style.left = (parseFloat(obs.element.style.left) - gameSpeed) + 'px';
+                } else if (obs.type === 'bird') {
+                    obs.element.style.top = (parseFloat(obs.element.style.top) + 10) + 'px';
+                    obs.element.style.left = (parseFloat(obs.element.style.left) - gameSpeed * 1.5) + 'px';
+                    if (Math.random() < 0.016) { // Animação de vôo
+                        obs.element.classList.toggle('bird-flying');
+                    }
+                }
+
+                // Remove se saiu da tela
+                if (parseFloat(obs.element.style.left) < -50) {
+                    obs.element.remove();
+                    obstacles.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================
+        // COLISÕES
+        // ============================================
+
+        function checkCollisions() {
+            const dinoRect = getDinoRect();
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+
+                if (obs.type === 'cactus') {
+                    const cactusRect = obs.element.getBoundingClientRect();
+                    if (isColliding(dinoRect, cactusRect)) {
+                        gameOver();
+                    }
+                } else if (obs.type === 'bird') {
+                    // Aviário - colisão só se pular baixo
+                    const birdRect = obs.element.getBoundingClientRect();
+                    if (dinoRect.bottom > birdRect.top + 10 && isColliding(dinoRect, birdRect)) {
+                        gameOver();
+                    }
+                }
+
+                // Remove obstáculos do jogo que estão para fora da view mas não foram removidos
+                const left = parseFloat(obs.element.style.left);
+                if (left < -60) {
+                    obs.element.remove();
+                    obstacles.splice(i, 1);
+                }
+            }
+        }
+
+        function getDinoRect() {
+            const dino = document.getElementById('dino');
+            return dino.getBoundingClientRect().relativeTo(document.getElementById('gameContainer'));
+        }
+
+        function isColliding(rect1, rect2) {
+            return !(rect1.right < rect2.left ||
+                    rect1.left > rect2.right ||
+                    rect1.bottom < rect2.top ||
+                    rect1.top > rect2.bottom);
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalDistance').textContent = Math.floor(distance);
+            document.getElementById('finalScore').textContent = Math.floor(score);
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+
+        // ============================================
+        // EXTENSÃO: relativeTo() para getBoundingClientRect
+        // ============================================
+
+        if (!Element.prototype.getBoundingClientRectRelativeTo) {
+            Object.defineProperty(Element.prototype, 'getBoundingClientRectRelativeTo', {
+                value: function(element) {
+                    const rect = this.getBoundingClientRect();
+                    const elRect = element.getBoundingClientRect();
+                    return {
+                        x: rect.left - elRect.left,
+                        y: rect.top - elRect.top,
+                        width: rect.width,
+                        height: rect.height,
+                        left: rect.left - elRect.left,
+                        right: rect.right - elRect.left,
+                        top: rect.top - elRect.top,
+                        bottom: rect.bottom - elRect.top
+                    };
+                }
+            });
+        }
+    </script>
+</body>
+</html>

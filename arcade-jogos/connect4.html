@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect 4 - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+
+        /* HUD */
+        #hud { color: #fff; text-shadow: 0 2px 10px rgba(255,107,107,0.8); font-size: 18px; margin-bottom: 20px; }
+        .score-box { background: rgba(0,0,0,0.6); padding: 15px 25px; border-radius: 10px; margin: 0 10px; font-weight: bold; min-width: 120px; text-align: center; }
+        .score { color: #4ecdc4; font-size: 26px; }
+
+        /* Tabuleiro */
+        #board-container { position: relative; background: linear-gradient(180deg, #3d2b1f 0%, #2d1e12 100%); padding: 20px 30px; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 0 30px rgba(0,0,0,0.5); }
+        #board { position: relative; width: 400px; height: 500px; background: linear-gradient(180deg, #d4a574 0%, #b8926b 100%); border-radius: 15px; border: 8px solid #8b6f47; box-shadow: inset 0 0 20px rgba(0,0,0,0.3); }
+
+        /* Linhas do tabuleiro */
+        .board-line { position: absolute; background: rgba(139,111,71,0.5); border-radius: 5px; }
+        .line-1 { width: 60px; height: 4px; left: -30px; top: 28px; }
+        .line-2 { width: 60px; height: 4px; left: -30px; top: 75px; }
+        .line-3 { width: 60px; height: 4px; left: -30px; top: 123px; }
+        .line-4 { width: 60px; height: 4px; left: -30px; top: 170px; }
+        .line-5 { width: 60px; height: 4px; left: -30px; top: 218px; }
+        .line-6 { width: 60px; height: 4px; left: -30px; top: 265px; }
+
+        /* Peças */
+        .piece { position: absolute; width: 60px; height: 60px; border-radius: 50%; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: inset 0 -5px 15px rgba(0,0,0,0.3), 0 5px 15px rgba(0,0,0,0.3); border: 3px solid rgba(255,255,255,0.2); cursor: pointer; }
+        .piece.p-1 { background: radial-gradient(circle at 30% 30%, #ff6b6b, #ee5a24, #cc4400); box-shadow: 0 10px 30px rgba(255,107,107,0.4); }
+        .piece.p-2 { background: radial-gradient(circle at 30% 30%, #4ecdc4, #3dbdb5, #2aa89c); box-shadow: 0 10px 30px rgba(78,205,196,0.4); }
+        .piece.winner { animation: winGlow 0.5s ease-in-out infinite; }
+        @keyframes winGlow { 0%, 100% { box-shadow: 0 0 20px rgba(78,205,196,0.6), inset 0 0 20px rgba(255,255,255,0.3); } 50% { box-shadow: 0 0 40px rgba(78,205,196,0.9), inset 0 0 30px rgba(255,255,255,0.5); } }
+
+        /* Animação de queda */
+        @keyframes dropPiece { 0% { transform: translateY(-800px) rotate(var(--random-rotation)); opacity: 0; } 60% { opacity: 1; } 100% { transform: translateY(0) rotate(var(--final-rotation)); } }
+        .dropping { animation: dropPiece 0.5s ease-out forwards; --random-rotation: ${(Math.random() * 360).toFixed(0)}deg; --final-rotation: var(--piece-rotation, 0); }
+
+        /* Mensagens */
+        #message { color: #fff; font-size: 28px; font-weight: bold; text-align: center; min-height: 50px; margin-top: 20px; text-shadow: 0 0 10px rgba(78,205,196,0.6); }
+
+        /* Botões */
+        .btn { padding: 15px 30px; font-size: 18px; border-radius: 10px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; box-shadow: 0 10px 30px rgba(255,107,107,0.4); }
+        .btn-primary:hover { transform: translateY(-3px) scale(1.05); box-shadow: 0 15px 40px rgba(255,107,107,0.6); }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8); margin-bottom: 30px; }
+        #gameOverScreen h1 { font-size: 56px; color: #ffd93d; text-shadow: 0 0 50px rgba(255,217,61,0.8); }
+
+        /* Efeitos de vitória */
+        .victory-effect { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 150; opacity: 0; animation: victoryAnim 2s ease-out forwards; }
+        @keyframes victoryAnim { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+
+        .star-rating { display: none; color: #ffd93d; font-size: 48px; margin-top: 20px; }
+        .star-rating.three-stars { display: block; animation: starGlow 1s ease-out; }
+        @keyframes starGlow { 0% { text-shadow: 0 0 10px #ffd93d; } 50% { text-shadow: 0 0 30px #ffd93d, 0 0 50px #ff6b35; } 100% { text-shadow: 0 0 20px #ffd93d; } }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score-box">⚽ Jogador Vermelho: <span class="score" id="player1Score">0</span></span>
+        <span class="score-box">🔵 Jogador Azul: <span class="score" id="player2Score">0</span></span>
+    </div>
+
+    <div id="board-container">
+        <div id="board">
+            <!-- Peças serão inseridas via JS -->
+        </div>
+    </div>
+
+    <div id="message">Vermelho começa!</div>
+
+    <div style="display: flex; gap: 15px; margin-top: 20px;">
+        <button class="btn btn-primary" onclick="resetGame()">🔄 Novo Jogo</button>
+        <button class="btn btn-primary" onclick="toggleUnlockedCells()" id="unlockedBtn">🔒 Cadeado</button>
+    </div>
+
+    <div id="startScreen">
+        <h1>🔵 CONNECT 4</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Conecte 4 peças para vencer!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 id="winnerText">🏆 VENCEDOR!</h1>
+        <p style="color: #fff; font-size: 24px; margin-top: 20px;" id="winMessage"></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        const ROWS = 6;
+        const COLS = 7;
+        const boardEl = document.getElementById('board');
+        const messageEl = document.getElementById('message');
+
+        let currentPlayer = 1; // 1 = vermelho, 2 = azul
+        let playerScores = { 1: 0, 2: 0 };
+        let isGameOver = false;
+        let unlockedCells = [];
+        let winningCombos = [];
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        function createBoard() {
+            boardEl.innerHTML = '';
+
+            // Adiciona linhas do tabuleiro
+            for (let i = 0; i < ROWS; i++) {
+                const line = document.createElement('div');
+                line.className = 'board-line';
+                line.classList.add(`line-${i + 1}`);
+                boardEl.appendChild(line);
+            }
+
+            // Cria espaços para peças
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.id = `cell-${r}-${c}`;
+                    cell.style.position = 'absolute';
+                    cell.style.left = `${(c * COLS_PERCENT) + COLS_MARGIN}%`;
+                    cell.style.top = `${(r * ROWS_PERCENT) + ROWS_MARGIN}%`;
+                    boardEl.appendChild(cell);
+                }
+            }
+
+            // Adiciona fundo (bacias)
+            for (let c = 0; c < COLS; c++) {
+                for (let r = 0; r < ROWS; r++) {
+                    const bucket = document.createElement('div');
+                    bucket.id = `bucket-${c}-${r}`;
+                    bucket.style.position = 'absolute';
+                    bucket.style.left = `${(c * COLS_PERCENT) + COLS_MARGIN}%`;
+                    bucket.style.top = `${(r * ROWS_PERCENT) + ROWS_MARGIN}%`;
+                    bucket.style.width = (COLS_PERCENT - COLS_MARGIN * 2) + '%';
+                    bucket.style.height = (ROWS_PERCENT - ROWS_MARGIN * 2) + '%';
+                    bucket.style.borderRadius = '50% 50% 10px 10px';
+                    bucket.style.background = 'linear-gradient(180deg, rgba(255,255,255,0.1), rgba(0,0,0,0.3))';
+                    bucket.style.opacity = r === ROWS - 1 ? 1 : 0; // Só o fundo da última linha visível
+                    boardEl.appendChild(bucket);
+                }
+            }
+        }
+
+        const COLS_PERCENT = 12.5;
+        const COLS_MARGIN = 4;
+        const ROWS_PERCENT = 8.33;
+        const ROWS_MARGIN = 2;
+
+        // ============================================
+        // GAME LOGIC
+        // ============================================
+
+        function dropPiece(col) {
+            if (isGameOver) return;
+
+            // Encontra a linha mais baixa vazia
+            let lowestRow = -1;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                const cell = document.getElementById(`cell-${r}-${col}`);
+                if (!cell.querySelector('.piece')) {
+                    lowestRow = r;
+                    break;
+                }
+            }
+
+            if (lowestRow === -1) {
+                messageEl.textContent = 'Coluna cheia!';
+                setTimeout(checkWin, 500);
+                return;
+            }
+
+            // Cria nova peça
+            const pieceClass = currentPlayer === 1 ? 'p-1' : 'p-2';
+            const piece = document.createElement('div');
+            piece.className = `piece ${pieceClass}`;
+            piece.style.setProperty('--piece-rotation', `${Math.random() * 360}deg`);
+            piece.style.left = `${(col * COLS_PERCENT) + COLS_MARGIN}%`;
+            piece.style.top = `${(lowestRow * ROWS_PERCENT) + ROWS_MARGIN}%`;
+
+            boardEl.appendChild(piece);
+
+            // Adiciona ao array de peças por coluna
+            const colPieces = getAllPiecesInCol(col);
+            if (!colPieces[lowestRow]) {
+                colPieces[lowestRow] = piece;
+            }
+
+            // Verifica vitória após pequena animação
+            setTimeout(() => checkWin(), 300);
+        }
+
+        function getAllPiecesInCol(col) {
+            const pieces = [];
+            for (let r = 0; r < ROWS; r++) {
+                const cell = document.getElementById(`cell-${r}-${col}`);
+                if (cell && cell.querySelector('.piece')) {
+                    pieces.push(cell.querySelector('.piece'));
+                }
+            }
+            return pieces;
+        }
+
+        // ============================================
+        // VICTORY CHECKING
+        // ============================================
+
+        function checkWin() {
+            if (isGameOver) return;
+
+            const pieces = getAllPiecesInCol(parseInt(document.querySelector('.piece').style.left));
+
+            // Verifica 4 na horizontal
+            for (let i = 0; i < ROWS - 3; i++) {
+                if (pieces[i] && pieces[i].classList.contains('p-' + currentPlayer) &&
+                    pieces[i+1] && pieces[i+1].classList.contains('p-' + currentPlayer) &&
+                    pieces[i+2] && pieces[i+2].classList.contains('p-' + currentPlayer) &&
+                    pieces[i+3] && pieces[i+3].classList.contains('p-' + currentPlayer)) {
+                    highlightWin(pieces, i, 4);
+                    endGame();
+                }
+            }
+
+            // Verifica vertical
+            for (let c = 0; c < COLS; c++) {
+                const colPieces = document.querySelectorAll(`.piece[data-col="${c}"]`);
+                for (let r = 0; r <= ROWS - 4; r++) {
+                    if (hasFourInColumn(c, r)) {
+                        highlightWin(colPieces.slice(r, r + 4));
+                        endGame();
+                    }
+                }
+            }
+
+            // Verifica diagonal principal
+            for (let c = 0; c < COLS - 3; c++) {
+                const colPieces = document.querySelectorAll(`.piece[data-col="${c}"]`);
+                for (let r = 0; r <= ROWS - 4; r++) {
+                    if (hasFourInDiagonal(c, r)) {
+                        highlightWin(colPieces.slice(r, r + 4));
+                        endGame();
+                    }
+                }
+            }
+
+            // Verifica diagonal anti-principal
+            for (let c = 0; c < COLS - 3; c++) {
+                const colPieces = document.querySelectorAll(`.piece[data-col="${c}"]`);
+                for (let r = ROWS - 1; r >= 3 && pieces[r] && pieces[r-3]; r--) {
+                    if (r - 3 >= 0) {
+                        if (hasFourInAntiDiagonal(c, r)) {
+                            highlightWin(colPieces.slice(r - 3, r + 1));
+                            endGame();
+                        }
+                    }
+                }
+            }
+
+            // Verifica empate
+            if (!hasEmptySpots()) {
+                messageEl.textContent = '🤝 EMPATE!';
+                setTimeout(() => gameOver(), 2000);
+            }
+        }
+
+        function hasFourInColumn(col, startRow) {
+            const pieces = getAllPiecesInCol(col);
+            return (pieces[startRow]?.classList?.contains('p-' + currentPlayer) &&
+                    pieces[startRow+1]?.classList?.contains('p-' + currentPlayer) &&
+                    pieces[startRow+2]?.classList?.contains('p-' + currentPlayer) &&
+                    pieces[startRow+3]?.classList?.contains('p-' + currentPlayer));
+        }
+
+        function hasFourInDiagonal(c, startRow) {
+            const colPieces = document.querySelectorAll(`.piece[data-col="${c}"]`);
+            return (colPieces[startRow]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow+1]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow+2]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow+3]?.classList?.contains('p-' + currentPlayer));
+        }
+
+        function hasFourInAntiDiagonal(c, startRow) {
+            const colPieces = document.querySelectorAll(`.piece[data-col="${c}"]`);
+            return (colPieces[startRow]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow-1]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow-2]?.classList?.contains('p-' + currentPlayer) &&
+                    colPieces[startRow-3]?.classList?.contains('p-' + currentPlayer));
+        }
+
+        function highlightWin(pieces, startRow, count) {
+            for (let i = 0; i < count; i++) {
+                if (pieces[startRow + i]) {
+                    pieces[startRow + i].classList.add('winner');
+                    pieces[startRow + i].style.animation = 'none';
+                    pieces[startRow + i].offsetHeight; // Trigger reflow
+                    pieces[startRow + i].style.animation = 'winGlow 0.5s ease-in-out infinite';
+                }
+            }
+        }
+
+        function hasEmptySpots() {
+            for (let c = 0; c < COLS; c++) {
+                if (!document.getElementById(`cell-0-${c}`)?.querySelector('.piece')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function endGame() {
+            isGameOver = true;
+
+            // Remove animações
+            document.querySelectorAll('.piece').forEach(p => {
+                p.style.animation = '';
+                p.classList.remove('winner');
+            });
+
+            playerScores[currentPlayer]++;
+            updateScore();
+
+            setTimeout(() => gameOver(), 2000);
+        }
+
+        function gameOver() {
+            const winnerText = document.getElementById('winnerText');
+            const winMessage = document.getElementById('winMessage');
+
+            if (playerScores[1] > playerScores[2]) {
+                winnerText.textContent = '🔴 VERMELHO VENCEU!';
+                winnerText.style.color = '#ff6b6b';
+                winMessage.textContent = `Vermelho: ${playerScores[1]} | Azul: ${playerScores[2]}`;
+            } else if (playerScores[2] > playerScores[1]) {
+                winnerText.textContent = '🔵 AZUL VENCEU!';
+                winnerText.style.color = '#4ecdc4';
+                winMessage.textContent = `Vermelho: ${playerScores[1]} | Azul: ${playerScores[2]}`;
+            } else {
+                winnerText.textContent = '🤝 EMPATE!';
+                winnerText.style.color = '#fff';
+                winMessage.textContent = `Ambos marcaram: ${playerScores[1] + playerScores[2]}/7`;
+            }
+
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+
+        // ============================================
+        // HELPER FUNCTIONS
+        // ============================================
+
+        function updateScore() {
+            document.getElementById('player1Score').textContent = playerScores[1];
+            document.getElementById('player2Score').textContent = playerScores[2];
+        }
+
+        function toggleUnlockedCells() {
+            unlockedCells = [];
+            messageEl.textContent = 'Todas as colunas disponíveis!';
+            document.getElementById('unlockedBtn').textContent = '🔓 Bloqueado';
+        }
+
+        // ============================================
+        // START GAME
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            createBoard();
+            resetGame();
+        }
+
+        function resetGame() {
+            currentPlayer = 1;
+            playerScores = { 1: 0, 2: 0 };
+            isGameOver = false;
+            unlockedCells = [];
+
+            updateScore();
+            messageEl.textContent = 'Vermelho começa!';
+
+            // Limpa peças
+            document.querySelectorAll('.piece').forEach(p => p.remove());
+        }
+
+        // ============================================
+        // MOUSE HANDLING
+        // ============================================
+
+        boardEl.addEventListener('click', (e) => {
+            if (isGameOver) return;
+
+            const rect = boardEl.getBoundingClientRect();
+            const x = e.clientX - rect.left + boardEl.parentElement.offsetLeft;
+
+            // Calcula qual coluna foi clicada
+            const col = Math.floor(x / 66); // Aproximado baseado em COLS_PERCENT
+
+            if (col >= 0 && col < COLS) {
+                dropPiece(col);
+            }
+        });
+    </script>
+</body>
+</html>

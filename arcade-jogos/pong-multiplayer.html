@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pong Multiplayer - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #0f0f23 0%, #1a1a3e 100%); min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; overflow: hidden; }
+
+        /* HUD */
+        #hud { color: #fff; text-shadow: 0 2px 10px rgba(78,205,196,0.8); font-size: 18px; margin-bottom: 15px; text-align: center; }
+        .score-box { background: rgba(0,0,0,0.6); padding: 15px 30px; border-radius: 10px; margin: 0 15px; font-weight: bold; min-width: 140px; text-align: center; }
+        .score { color: #4ecdc4; font-size: 28px; }
+
+        /* Tabuleiro */
+        #gameContainer { position: relative; width: 100%; max-width: 600px; height: 500px; background: linear-gradient(180deg, #0a0a15 0%, #14142e 100%); border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 0 30px rgba(78,205,196,0.1); margin-bottom: 20px; overflow: hidden; }
+        .game-grid { width: 100%; height: 100%; background-image: linear-gradient(rgba(78,205,196,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(78,205,196,0.03) 1px, transparent 1px); background-size: 40px 40px; }
+
+        /* Linhas do tabuleiro */
+        .center-line { position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.1), rgba(255,255,255,0.1) 10px, transparent 10px, transparent 20px); transform: translateX(-50%); }
+        .center-point { position: absolute; left: 50%; top: 48%; bottom: auto; width: 36px; height: 36px; border-radius: 50%; border: 4px dashed rgba(255,255,255,0.1); transform: translateX(-50%); }
+
+        /* Raquetes */
+        .paddle { position: absolute; width: 18px; height: 90px; background: linear-gradient(180deg, #ff6b6b, #ee5a24); border-radius: 10px; box-shadow: 0 0 30px rgba(255,107,107,0.5), inset 0 -5px 15px rgba(0,0,0,0.3); transition: transform 0.05s ease; border: 3px solid rgba(255,255,255,0.2); }
+        .paddle.p1 { left: 40px; }
+        .paddle.p2 { right: 40px; }
+        .paddle.boosted { background: linear-gradient(180deg, #00ff88, #00cc6a) !important; box-shadow: 0 0 35px rgba(0,255,136,0.8), inset 0 -5px 15px rgba(0,0,0,0.2) !important; border-color: rgba(0,255,136,0.4) !important; }
+
+        /* Bola */
+        .ball { position: absolute; width: 28px; height: 28px; background: radial-gradient(circle at 30% 30%, #fff, #f0f0f0); border-radius: 50%; box-shadow: 0 0 30px rgba(255,255,255,0.5), inset 0 0 10px rgba(0,0,0,0.2); transition: all 0.08s ease; }
+        .ball-trail { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle, rgba(78,205,196,0.4), transparent 60%); transform: scale(0.7); }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8); margin-bottom: 30px; animation: pulseTitle 2s ease-in-out infinite; }
+        @keyframes pulseTitle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.02); } }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; box-shadow: 0 10px 40px rgba(255,107,107,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(255,107,107,0.8); }
+
+        /* Mensagem de vitória */
+        #winnerText { font-size: 36px; color: #ffd93d; text-shadow: 0 0 30px rgba(255,217,61,0.8); margin-bottom: 20px; opacity: 0; animation: fadeIn 0.5s ease-out forwards 1s; }
+        @keyframes fadeIn { to { opacity: 1; } }
+
+        /* Power-up */
+        .powerup { position: absolute; font-size: 32px; animation: floatPowerup 1.5s ease-in-out infinite; pointer-events: none; text-shadow: 0 0 20px currentColor; z-index: 10; }
+        @keyframes floatPowerup { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+
+        /* Efeitos visuais */
+        .point-effect { position: absolute; font-size: 72px; color: #ffd93d; text-shadow: 0 0 30px rgba(255,217,61,0.8); z-index: 5; pointer-events: none; animation: pointFloatUp 1s ease-out forwards; opacity: 0; }
+        @keyframes pointFloatUp { 0% { opacity: 0; transform: translateY(0) scale(0.5); } 20% { opacity: 1; transform: translateY(-30px) scale(1.2); } 100% { opacity: 0; transform: translateY(-80px) scale(1); } }
+
+        /* Combo */
+        .combo-display { position: fixed; top: 20px; right: 20px; color: #ffeb3b; font-size: 24px; text-shadow: 0 0 15px rgba(255,235,59,0.8); display: none; z-index: 100; }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <span class="score-box">Jogador 1 🔴: <span class="score" id="p1Score">0</span></span>
+        <span class="score-box">Jogador 2 🔵: <span class="score" id="p2Score">0</span></span>
+    </div>
+
+    <div id="gameContainer">
+        <div class="game-grid"></div>
+        <div class="center-line"></div>
+        <div class="center-point"></div>
+
+        <div class="paddle p1" id="paddle1"></div>
+        <div class="paddle p2" id="paddle2"></div>
+        <div class="ball" id="ball"></div>
+    </div>
+
+    <div class="combo-display" id="comboDisplay">🔥 COMBO x<span id="comboCount">1</span></div>
+
+    <div id="startScreen">
+        <h1>PONG MULTIPLAYER</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Use as SETAS para mover! Primeiro a chegar a 11 pontos!</p>
+        <button class="btn btn-primary" onclick="startGame()">▶️ JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <div id="winnerText"></div>
+        <h2 style="color: #fff; font-size: 36px; margin-bottom: 10px;">GAME OVER</h2>
+        <p style="color: #aaa; font-size: 24px;" id="finalScoreDisplay">Vermelho: X | Azul: Y</p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let p1Score = 0;
+        let p2Score = 0;
+        let ballPosition = { x: 300, y: 250 };
+        let ballVelocity = { x: 4, y: -4 };
+        let paddle1Y = 205;
+        let paddle2Y = 205;
+        let lastMoveTime = 0;
+        let moveCooldown = 300;
+        let combo = 1;
+        let comboTimer = 0;
+
+        const WINNING_SCORE = 11;
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        function initPong() {
+            resetPositions();
+        }
+
+        function resetPositions() {
+            ballPosition = { x: 300, y: 250 };
+            ballVelocity = { x: Math.random() < 0.5 ? 4 : -4, y: (Math.random() * 6) - 3 };
+            paddle1Y = 205;
+            paddle2Y = 205;
+
+            document.getElementById('ball').style.left = (300 - 14) + 'px';
+            document.getElementById('ball').style.top = (250 - 14) + 'px';
+
+            document.getElementById('paddle1').style.transform = `translateY(${paddle1Y}px)`;
+            document.getElementById('paddle2').style.transform = `translateY(${paddle2Y}px)`;
+        }
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+
+            p1Score = 0;
+            p2Score = 0;
+            updateScore();
+
+            initPong();
+            gameRunning = true;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            startGame();
+        }
+
+        // ============================================
+        // CONTROLS
+        // ============================================
+
+        let keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+
+            keys[e.code] = true;
+
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+                movePaddle(1, -5);
+            } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                movePaddle(1, 5);
+            }
+
+            // Controles do jogador 2 (WASD)
+            if (e.code === 'KeyW') {
+                movePaddle(2, -5);
+            } else if (e.code === 'KeyS') {
+                movePaddle(2, 5);
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        function movePaddle(player, delta) {
+            const paddle = player === 1 ? 'paddle1' : 'paddle2';
+            let newY = parseFloat(document.getElementById(paddle).style.transform.match(/[\d.-]+/)[0]);
+
+            newY += delta;
+            if (newY < 0) newY = 0;
+            if (newY > 185) newY = 185;
+
+            document.getElementById(paddle).style.transform = `translateY(${newY}px)`;
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+
+            const dt = timestamp - lastMoveTime;
+            lastMoveTime = timestamp;
+
+            updatePaddles();
+            moveBall();
+            checkCollisions();
+            updateCombo(dt);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updatePaddles() {
+            if (!gameRunning) return;
+
+            const paddle1 = document.getElementById('paddle1');
+            const paddle2 = document.getElementById('paddle2');
+            const p1Rect = paddle1.getBoundingClientRect();
+
+            // Jogador 1 segue o mouse verticalmente também
+            const mouseY = window.innerHeight / 2 - 45;
+            let targetY1 = mouseY;
+            if (keys['ArrowUp'] || keys['KeyW']) targetY1 -= 5;
+            if (keys['ArrowDown'] || keys['KeyS']) targetY1 += 5;
+
+            paddle1Y = Math.max(0, Math.min(185, paddle1Y + (targetY1 - paddle1Y) * 0.15));
+            paddle1.style.transform = `translateY(${paddle1Y}px)`;
+
+            // IA para jogador 2 (avança quando a bola vem em sua direção)
+            const ballToPaddle2 = 300 - ballPosition.x;
+            paddle2Y += (ballToPaddle2 * 0.5 + (Math.random() - 0.5) * 10) * 0.08;
+            paddle2Y = Math.max(0, Math.min(185, paddle2Y));
+            paddle2.style.transform = `translateY(${paddle2Y}px)`;
+
+            // Boost se estiver em boa posição (para dar emoção)
+            if (Math.abs(ballPosition.x - 300) < 40 && ballVelocity.y < 0) {
+                paddle1.classList.add('boosted');
+                setTimeout(() => paddle1.classList.remove('boosted'), 200);
+            }
+        }
+
+        function moveBall() {
+            ballPosition.x += ballVelocity.x;
+            ballPosition.y += ballVelocity.y;
+
+            // Inverte na parede superior/inferior
+            if (ballPosition.y <= 14 || ballPosition.y >= 486) {
+                ballVelocity.y *= -1;
+            }
+
+            document.getElementById('ball').style.left = (ballPosition.x - 14) + 'px';
+            document.getElementById('ball').style.top = (ballPosition.y - 14) + 'px';
+        }
+
+        // ============================================
+        // COLISÕES
+        // ============================================
+
+        function checkCollisions() {
+            const paddle1Rect = { left: 40, right: 58, top: paddle1Y, bottom: paddle1Y + 90 };
+            const paddle2Rect = { left: 522, right: 540, top: paddle2Y, bottom: paddle2Y + 90 };
+
+            // Bola toca paddle
+            if (ballPosition.y > paddle1Y && ballPosition.y < paddle1Y + 90) {
+                if (ballPosition.x >= 40 && ballPosition.x <= 58) {
+                    ballVelocity.x = Math.abs(ballVelocity.x) * 1.02; // Aumenta velocidade
+                    ballPosition.x = 53;
+                    ballVelocity.y += (ballPosition.y - paddle1Y - 45) * 0.1; // Angle baseado no hit point
+                }
+
+                if (ballPosition.y > paddle2Y && ballPosition.y < paddle2Y + 90) {
+                    ballVelocity.x = -Math.abs(ballVelocity.x) * 1.02;
+                    ballPosition.x = 542;
+                    ballVelocity.y += (ballPosition.y - paddle2Y - 45) * 0.1;
+                }
+
+                // Limita velocidade vertical
+                ballVelocity.y = Math.max(-12, Math.min(12, ballVelocity.y));
+
+                // Combo de pontos por hits rápidos
+                const hitSpeed = Math.abs(ballVelocity.x);
+                if (hitSpeed > 10) {
+                    combo++;
+                    document.getElementById('comboCount').textContent = combo;
+                    document.getElementById('comboDisplay').style.display = 'block';
+                    setTimeout(() => {
+                        if (!gameRunning || combo <= 1) {
+                            document.getElementById('comboDisplay').style.display = 'none';
+                        }
+                    }, 3000);
+                }
+            }
+
+            // Bola para fora (ponto)
+            if (ballPosition.x < -5) {
+                p2Score++;
+                updateScore();
+                scoreEffect(1);
+                resetBall();
+            } else if (ballPosition.x > 605) {
+                p1Score++;
+                updateScore();
+                scoreEffect(2);
+                resetBall();
+
+                // Verifica vitória
+                if (p1Score >= WINNING_SCORE) {
+                    gameRunning = false;
+                    showWinner('🔴 VERMELHO VENCEU!');
+                }
+            }
+        }
+
+        function scoreEffect(player) {
+            const effect = document.createElement('div');
+            effect.className = 'point-effect';
+            effect.textContent = player === 1 ? '🔵' : '🔴';
+            if (player === 1) {
+                effect.style.left = '540px';
+                effect.style.top = '200px';
+            } else {
+                effect.style.left = '-60px';
+                effect.style.top = '200px';
+            }
+            document.getElementById('gameContainer').appendChild(effect);
+
+            setTimeout(() => effect.remove(), 1000);
+        }
+
+        function updateCombo(dt) {
+            if (combo > 1) {
+                comboTimer += dt;
+                if (comboTimer >= 300) {
+                    combo = 1;
+                    document.getElementById('comboCount').textContent = '1';
+                    document.getElementById('comboDisplay').style.display = 'none';
+                }
+            }
+        }
+
+        function resetBall() {
+            resetPositions();
+            ballVelocity.x = Math.random() < 0.5 ? 4 : -4;
+        }
+
+        // ============================================
+        // SCORE DISPLAY
+        // ============================================
+
+        function updateScore() {
+            document.getElementById('p1Score').textContent = p1Score;
+            document.getElementById('p2Score').textContent = p2Score;
+        }
+
+        function showWinner(text) {
+            const winnerText = document.getElementById('winnerText');
+            winnerText.textContent = text;
+            winnerText.style.animation = 'none';
+            winnerText.offsetHeight; // Trigger reflow
+            winnerText.style.animation = '';
+
+            setTimeout(() => {
+                document.getElementById('gameOverScreen').style.display = 'flex';
+            }, 2000);
+        }
+    </script>
+</body>
+</html>

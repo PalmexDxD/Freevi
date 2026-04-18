@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paddle Shooter 3D - Arcade Jogos</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%); overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; color: #fff; z-index: 100; text-shadow: 0 0 10px rgba(255,107,107,0.8); }
+        .score-box { background: rgba(0,0,0,0.6); padding: 15px 25px; border-radius: 10px; margin: 10px; font-size: 18px; border: 2px solid #ff6b6b; }
+        .score { color: #4ecdc4; font-weight: bold; font-size: 28px; }
+
+        /* Jogo em perspectiva 3D */
+        #gameArea { position: relative; width: 100%; height: 500px; margin-top: 50px; perspective: 800px; }
+        .game-plane { position: absolute; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(45deg) scaleY(0.7); overflow: hidden; }
+
+        /* Paddle */
+        #paddle { position: absolute; left: 50%; bottom: -50px; width: 80px; height: 60px; background: linear-gradient(180deg, #ff6b6b, #ee5a24); transform: translateX(-50%) rotateX(0deg); border-radius: 10px 10px 0 0; box-shadow: 0 10px 40px rgba(255,107,107,0.6); transition: bottom 0.1s, transform 0.1s; }
+        .paddle-boost { background: linear-gradient(180deg, #00ff88, #00cc6a) !important; box-shadow: 0 10px 40px rgba(0,255,136,0.8) !important; }
+
+        /* Projéteis */
+        .bullet { position: absolute; width: 12px; height: 12px; border-radius: 50%; transform-style: preserve-3d; transform: rotateY(-45deg); box-shadow: 0 0 20px #fff, 0 0 40px #ff6b6b; }
+
+        /* Inimigos */
+        .enemy { position: absolute; font-size: 36px; transform-style: preserve-3d; }
+
+        /* Explosões */
+        .explosion { position: absolute; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, #ff6b6b 30%, transparent 70%); transform-style: preserve-3d; animation: explodeEffect 0.4s ease-out forwards; pointer-events: none; }
+        @keyframes explodeEffect { 0% { opacity: 1; transform: scale(0.5) rotateY(0deg); } 50% { opacity: 0.8; transform: scale(1.3) rotateY(270deg); } 100% { opacity: 0; transform: scale(1.8) rotateY(540deg); } }
+
+        /* Partículas */
+        .particle { position: absolute; width: 6px; height: 6px; border-radius: 50%; animation: particleFloat 0.8s ease-out forwards; pointer-events: none; }
+        @keyframes particleFloat { 0% { opacity: 1; transform: scale(1) rotateY(0deg); } 100% { opacity: 0; transform: scale(0) rotateY(720deg); } }
+
+        /* Barra de vida */
+        .health-container { width: 200px; height: 20px; background: rgba(0,0,0,0.6); border-radius: 10px; overflow: hidden; margin-top: 10px; }
+        .health-bar { height: 100%; background: linear-gradient(90deg, #ff4444, #ff6b6b); transition: width 0.3s ease; }
+
+        /* Telas de menu */
+        #startScreen, #gameOverScreen, #pauseMenu { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); z-index: 200; }
+        #startScreen h1 { font-size: 64px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8); margin-bottom: 30px; }
+        .btn { padding: 20px 40px; font-size: 24px; border-radius: 50px; cursor: pointer; border: none; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn-primary { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; box-shadow: 0 10px 40px rgba(255,107,107,0.5); }
+        .btn-primary:hover { transform: translateY(-5px) scale(1.05); box-shadow: 0 15px 50px rgba(255,107,107,0.8); }
+
+        /* Power-ups */
+        .powerup { position: absolute; font-size: 28px; animation: floatPowerup 1.5s ease-in-out infinite; pointer-events: none; text-shadow: 0 0 20px currentColor; }
+        @keyframes floatPowerup { 0%, 100% { transform: translateY(0) rotateY(0deg); } 50% { transform: translateY(-20px) rotateY(360deg); } }
+
+        /* Combo */
+        .combo-display { position: fixed; top: 40px; right: 40px; color: #ffeb3b; font-size: 28px; text-shadow: 0 0 10px #ffeb3b; display: none; }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div class="score-box">
+            🎯 Pontos: <span class="score"><span id="scoreDisplay">0</span></span>
+        </div>
+        <div class="score-box">
+            💖 Vidas:
+            <div class="health-container">
+                <div class="health-bar" style="width: 100%;" id="healthBar"></div>
+            </div>
+            <span style="margin-top: 5px;">❤️❤️❤️</span>
+        </div>
+    </div>
+
+    <div class="combo-display" id="comboDisplay">🔥 COMBO x<span id="comboCount">1</span></div>
+
+    <div id="gameArea">
+        <div class="game-plane">
+            <div id="paddle"></div>
+            <!-- Elementos do jogo serão inseridos aqui -->
+        </div>
+    </div>
+
+    <div id="startScreen">
+        <h1>🪐 PADDLE SHOOTER 3D</h1>
+        <p style="color: #fff; margin-bottom: 30px;">Mova o MOUSE para controlar a pára-lâmpadas!</p>
+        <button class="btn btn-primary" onclick="startGame()">🎮 JOGAR AGORA</button>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        <h1 style="font-size: 56px; color: #ff6b6b; text-shadow: 0 0 50px rgba(255,107,107,0.8);">💀 GAME OVER</h1>
+        <p style="color: #fff; font-size: 32px;">Pontuação Final: <span id="finalScore" style="color: #4ecdc4;"></span></p>
+        <button class="btn btn-primary" onclick="resetGame()">🔄 JOGAR NOVAMENTE</button>
+    </div>
+
+    <div id="pauseMenu" style="display: none;">
+        <h1 style="font-size: 48px; color: #fff;">⏸️ PAUSADO</h1>
+        <button class="btn btn-primary" onclick="resumeGame()">▶️ Continuar</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GAME VARIABLES
+        // ============================================
+
+        let gameRunning = false;
+        let score = 0;
+        let lives = 3;
+        let combo = 1;
+        let lastTime = 0;
+        let paddleX, paddleY;
+
+        const PADDLE_SPEED = 0.15;
+        const BULLET_SPEED = 25;
+        const ENEMY_SPAWN_RATE = 60;
+
+        // ============================================
+        // INICIALIZAÇÃO
+        // ============================================
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('pauseMenu').style.display = 'none';
+
+            score = 0;
+            lives = 3;
+            combo = 1;
+            document.getElementById('scoreDisplay').textContent = '0';
+            document.getElementById('comboCount').textContent = '1';
+            document.getElementById('healthBar').style.width = '100%';
+
+            const gamePlane = document.querySelector('.game-plane');
+            gamePlane.innerHTML = '<div id="paddle"></div>';
+
+            paddleX = window.innerWidth / 2;
+            paddleY = window.innerHeight - 150;
+
+            updatePaddle();
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').style.display = 'none';
+            startGame();
+        }
+
+        function resumeGame() {
+            document.getElementById('pauseMenu').style.display = 'none';
+            gameRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            updatePaddle();
+            spawnBullets();
+            spawnEnemies();
+            updateBullets();
+            updateEnemies();
+            checkCollisions();
+            updateScore();
+            updateCombo();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updatePaddle() {
+            paddleX = Math.max(40, Math.min(window.innerWidth - 40, paddleX));
+            paddleY = window.innerHeight - 230;
+
+            const paddle = document.getElementById('paddle');
+            paddle.style.left = (paddleX - 40) + 'px';
+            paddle.style.bottom = paddleY + 'px';
+        }
+
+        // ============================================
+        // SHOOTING
+        // ============================================
+
+        function spawnBullets() {
+            const centerPaddleX = paddleX;
+            const spread = 30;
+
+            // Atira projetéis a cada clique/movimento do mouse
+            if (Math.random() < 0.1 && Math.random() > 0.3) {
+                const angleOffset = (Math.random() - 0.5) * spread;
+                createBullet(centerPaddleX, paddleY - 60, angleOffset);
+
+                // Triple shot no combo alto
+                if (combo >= 15) {
+                    createBullet(centerPaddleX - 25, paddleY - 55, angleOffset - 3);
+                    createBullet(centerPaddleX + 25, paddleY - 55, angleOffset + 3);
+                }
+            }
+        }
+
+        function createBullet(x, y, angleOffset) {
+            const bullet = document.createElement('div');
+            bullet.className = 'bullet';
+
+            // Calcular posição em perspectiva 3D
+            const perspectiveScale = 0.7;
+            const adjustedX = x * (1 + perspectiveScale);
+            const adjustedY = y * (1 + perspectiveScale);
+
+            bullet.style.left = (paddleX - 6) + 'px';
+            bullet.style.top = (paddleY - 30) + 'px';
+            document.querySelector('.game-plane').appendChild(bullet);
+
+            bullets.push({
+                x: paddleX,
+                y: paddleY - 30,
+                angleOffset: angleOffset,
+                element: bullet,
+                speed: BULLET_SPEED
+            });
+        }
+
+        function updateBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+
+                // Move em direção ao inimigo
+                b.y -= b.speed;
+                b.x += Math.sin(b.angleOffset) * b.speed * 0.3;
+
+                b.element.style.top = (paddleY - 42) + 'px';
+                b.element.style.left = (b.x - 6) + 'px';
+
+                if (b.y < -50) {
+                    b.element.remove();
+                    bullets.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================
+        // SPAWN INIMIGOS
+        // ============================================
+
+        let enemySpawnTimer = 0;
+
+        function spawnEnemies() {
+            if (!gameRunning) return;
+
+            enemySpawnTimer++;
+            const adjustedSpawnRate = ENEMY_SPAWN_RATE - Math.floor(score / 100) * 3;
+
+            if (enemySpawnTimer > adjustedSpawnRate) {
+                enemySpawnTimer = 0;
+                spawnEnemy();
+            }
+        }
+
+        function spawnEnemy() {
+            const emojiTypes = ['👾', '🤖', '💀', '👹', '🧟'];
+            const emoji = emojiTypes[Math.floor(Math.random() * emojiTypes.length)];
+
+            const enemyEl = document.createElement('div');
+            enemyEl.className = 'enemy';
+            enemyEl.textContent = emoji;
+            enemyEl.style.left = (Math.random() * window.innerWidth) + 'px';
+            enemyEl.style.top = '-50px';
+            document.querySelector('.game-plane').appendChild(enemyEl);
+
+            enemies.push({
+                x: parseFloat(enemyEl.style.left),
+                y: -50,
+                speed: 1.5 + Math.random() * 1,
+                width: 36,
+                height: 36,
+                element: enemyEl
+            });
+        }
+
+        function updateEnemies() {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.y += e.speed;
+                e.element.style.top = e.y + 'px';
+
+                if (e.y > window.innerHeight) {
+                    e.element.remove();
+                    enemies.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================
+        // COLISÕES
+        // ============================================
+
+        function checkCollisions() {
+            const paddleRect = {
+                left: paddleX - 40,
+                right: paddleX + 40,
+                top: paddleY - 110,
+                bottom: paddleY - 50
+            };
+
+            // Bullets vs Enemies
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+
+                    if (b.y <= e.y + e.height &&
+                        b.x >= e.x - e.width/2 && b.x <= e.x + e.width/2) {
+
+                        // Hit!
+                        createExplosion(e.x, e.y);
+
+                        score += 10 * combo;
+                        lives = Math.min(lives + 0.5, 3);
+
+                        document.getElementById('scoreDisplay').textContent = Math.floor(score);
+                        document.getElementById('healthBar').style.width = (lives * 33) + '%';
+
+                        e.element.remove();
+                        enemies.splice(j, 1);
+                        bullets.splice(i, 1);
+
+                        if (Math.floor(lives) < lives && Math.random() < 0.5) {
+                            spawnPowerUp(e.x, e.y - 40);
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            // Enemies vs Paddle
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+
+                if (e.y + e.height >= paddleY - 110 &&
+                    e.x >= paddleX - 40 && e.x <= paddleX + 40) {
+
+                    createExplosion(e.x, e.y);
+                    enemyEl = e.element;
+
+                    score -= 5 * combo;
+                    document.getElementById('scoreDisplay').textContent = Math.max(0, Math.floor(score));
+
+                    // Power-up de vida ao levar dano
+                    spawnPowerUp(e.x, e.y - 40, '❤️');
+
+                    if (Math.random() < 0.3) {
+                        enemyEl.remove();
+                        enemies.splice(i, 1);
+                    }
+                } else if (e.y > paddleY + 60) {
+                    // Remove inimigos para trás do paddle
+                    e.element.remove();
+                    enemies.splice(i, 1);
+                }
+            }
+        }
+
+        function createExplosion(x, y) {
+            const explosion = document.createElement('div');
+            explosion.className = 'explosion';
+            explosion.style.left = x + 'px';
+            explosion.style.top = (paddleY - 40) + 'px';
+            document.querySelector('.game-plane').appendChild(explosion);
+
+            setTimeout(() => explosion.remove(), 400);
+        }
+
+        // ============================================
+        // COMBO SYSTEM
+        // ============================================
+
+        function updateScore() {
+            if (Math.floor(score) % 100 === 0) {
+                document.getElementById('scoreDisplay').textContent = Math.floor(score);
+            }
+        }
+
+        let comboTimer = 0;
+
+        function updateCombo() {
+            comboTimer++;
+            if (comboTimer < 60 && combo > 1) {
+                combo--;
+                document.getElementById('comboCount').textContent = combo;
+            } else if (comboTimer >= 60) {
+                combo = 1;
+                document.getElementById('comboDisplay').style.display = 'none';
+            }
+        }
+
+        // ============================================
+        // POWER-UPS
+        // ============================================
+
+        const powerupTypes = {
+            '⭐': { type: 'multi', color: '#ffeb3b' },
+            '❤️': { type: 'health', color: '#ff4444' },
+            '🚀': { type: 'boost', color: '#00ff88' }
+        };
+
+        function spawnPowerUp(x, y, emoji = null) {
+            if (!emoji) {
+                const keys = Object.keys(powerupTypes);
+                const key = keys[Math.floor(Math.random() * keys.length)];
+                emoji = key;
+            }
+
+            const ptype = powerupTypes[emoji];
+
+            const powerupEl = document.createElement('div');
+            powerupEl.className = 'powerup';
+            powerupEl.textContent = emoji;
+            powerupEl.style.color = ptype.color;
+            powerupEl.style.left = x + 'px';
+            powerupEl.style.top = (paddleY - 80) + 'px';
+
+            document.querySelector('.game-plane').appendChild(powerupEl);
+
+            powerups.push({
+                emoji: emoji,
+                element: powerupEl,
+                type: ptype.type
+            });
+        }
+
+        function updatePowerups() {
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const p = powerups[i];
+
+                // Move para baixo
+                p.element.style.top = ((paddleY - 80) + (i * 2)) + 'px';
+
+                if (p.y > paddleY + 60) {
+                    p.element.remove();
+                    powerups.splice(i, 1);
+                } else {
+                    p.y = parseFloat(p.element.style.top) || paddleY - 80;
+                }
+            }
+        }
+
+        // ============================================
+        // PAUSE
+        // ============================================
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Escape' && gameRunning) {
+                const pauseMenu = document.getElementById('pauseMenu');
+                pauseMenu.style.display = pauseMenu.style.display === 'none' ? 'flex' : 'none';
+                gameRunning = !gameRunning;
+                if (!gameRunning) return;
+                requestAnimationFrame(gameLoop);
+            }
+        });
+
+        function togglePause() {
+            const pauseMenu = document.getElementById('pauseMenu');
+            if (gameRunning && pauseMenu.style.display !== 'flex') {
+                pauseMenu.style.display = 'flex';
+                gameRunning = false;
+            } else if (pauseMenu.style.display === 'flex') {
+                pauseMenu.style.display = 'none';
+                gameRunning = true;
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // ============================================
+        // GAME OVER
+        // ============================================
+
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = Math.floor(score);
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
